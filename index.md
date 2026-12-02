@@ -20,7 +20,7 @@ features:
     link: /travel/青岛
   - icon: 🛠️
     title: 开发环境
-    details: 面向 agent 的 Linux / macOS 新设备配置，以及独立的 Windows 专区。
+    details: 纯净新机 3 分钟冷启动（无代理/有代理）+ 面向 agent 的 Mac / Linux 持久化配置，以及 Windows 专区。
     link: /launch/Environment
   - icon: 🌿
     title: 日常生活
@@ -37,7 +37,7 @@ features:
   <div class="quick-link-grid">
     <a class="quick-link-card" href="./launch/Environment.html">
       <strong>新设备开发环境配置</strong>
-      <span>Linux / macOS 基础工具、Codex、Claude Code 与 Magpie 接入</span>
+      <span>纯净电脑免代理冷启动 Agent、Mac / Linux 持久化与 Magpie 接入</span>
     </a>
     <a class="quick-link-card" href="./travel/山西（上）.html">
       <strong>山西旅行攻略</strong>

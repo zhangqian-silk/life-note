@@ -1,15 +1,16 @@
 # 代理软件与订阅配置（Linux / macOS）
 
-通过用户提供的订阅链接配置本机代理，供浏览器、终端、Magpie 和 Docker 使用。先完成 [新设备开发环境配置](./Environment.md) 第 2 节对应系统的基础工具安装，再执行本篇；完成后返回主文档第 3 节。
+为新设备配置持久化代理，供浏览器、终端、后台服务、Magpie 和 Docker 使用。按 [新设备开发环境配置](./Environment.md) 执行时，先完成其第 1–2 节，再按当前网络场景执行本篇；完成后返回主文档第 4 节。
 
-|设备|代理软件|订阅方式|
+|场景|方案|执行路径|
 |---|---|---|
-|macOS / Linux 桌面|Clash Verge Rev|导入远程订阅，启用配置和代理|
-|无图形界面的 Linux 服务器|Mihomo|将订阅 URL 写入 `proxy-providers`，自动获取与更新节点|
+|已有可用代理地址（局域网网关 / SSH 转发 / 已有客户端）|直接配置并持久化环境变量|跳过第 1–2 节，直接执行第 3 节与第 4 节|
+|macOS / Linux 桌面（需导入订阅）|Clash Verge Rev|执行第 1 节 → 第 3 节 → 第 4 节|
+|无图形界面的 Linux 服务器（需导入订阅）|Mihomo + `systemd --user`|执行第 2 节 → 第 3 节 → 第 4 节|
 
-执行顺序：先完成第 1 或第 2 节的客户端安装，再完成第 3 节的终端配置和第 4 节的代理请求、订阅节点检查，然后返回主文档第 3 节。Magpie 与 Docker 的服务代理设置，分别在主文档安装对应软件后执行；最后再做联合验收。
+执行顺序：先完成对应代理来源的接入、第 3 节的终端/服务变量持久化与第 4 节的基础连通性验证，然后返回主文档第 4 节。Magpie 与 Docker 的服务代理设置分别在主文档安装对应软件后执行；最后再做联合验收。
 
-准备 `PROXY_SUBSCRIPTION_URL`，通过安全渠道提供或在本机静默输入。订阅 URL 通常包含账号 token，按凭据管理，不写入仓库或交接报告。已有可用客户端时，复用该客户端并更新订阅。
+如使用订阅模式，请提前准备 `PROXY_SUBSCRIPTION_URL`，通过安全渠道提供或在本机静默输入。订阅 URL 通常包含账号 token，按凭据管理，不写入仓库或交接报告。已有可用客户端时，复用该客户端并更新订阅。
 
 ## 1. 桌面：Clash Verge Rev
 
@@ -180,21 +181,29 @@ systemctl --user is-active mihomo.service
 
 修改订阅 URL 后，先重新执行 `mihomo -t`，通过后用 `systemctl --user restart mihomo.service` 应用。正常的节点更新由 provider 的 `interval` 完成。
 
-## 3. 连接终端、Magpie 与 Docker
+## 3. 连接终端、后台服务、Magpie 与 Docker
 
 ### 当前终端与后续 Zsh 会话
 
-将实际本机代理地址设为 `SETUP_PROXY_URL`，例如 `http://127.0.0.1:7890`。混合端口同时支持 HTTP 与 SOCKS，本篇使用 HTTP 代理方式：
+将实际本机或上游代理地址设为 `SETUP_PROXY_URL`（支持 `http://127.0.0.1:7890`、`http://<代理IP>:<端口>` 或 `socks5h://127.0.0.1:7890`）。Clash Verge Rev / Mihomo 的混合端口同时支持 HTTP 与 SOCKS，推荐默认使用 HTTP 代理地址：
 
 ```bash
-export SETUP_PROXY_URL=http://127.0.0.1:7890
+export SETUP_PROXY_URL="http://127.0.0.1:7890"
 export HTTP_PROXY="$SETUP_PROXY_URL"
 export HTTPS_PROXY="$SETUP_PROXY_URL"
 export http_proxy="$SETUP_PROXY_URL"
 export https_proxy="$SETUP_PROXY_URL"
+export ALL_PROXY="$SETUP_PROXY_URL"
+export all_proxy="$SETUP_PROXY_URL"
 proxy_no_proxy="${NO_PROXY:-${no_proxy:-}}"
-export NO_PROXY="localhost,127.0.0.1,::1${proxy_no_proxy:+,$proxy_no_proxy}"
+export NO_PROXY="localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16${proxy_no_proxy:+,$proxy_no_proxy}"
 export no_proxy="$NO_PROXY"
+```
+
+需要临时关闭当前终端代理（切回直连）时执行：
+
+```bash
+unset SETUP_PROXY_URL HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy
 ```
 
 把实际内部域名与地址合并到 `NO_PROXY`。curl、npm、Git 等可使用这些变量；不同工具对网段写法的支持不同，内部服务同时登记实际域名 / IP。Magpie 的回环地址应始终直连。
@@ -209,7 +218,7 @@ sudo env HTTP_PROXY="$HTTP_PROXY" HTTPS_PROXY="$HTTPS_PROXY" \
 
 下载 Docker 仓库密钥、安装系统包等命令同样处理；Fedora 换成相应的 `dnf` 命令。后台服务仍按下面的服务配置设置代理。
 
-将这些代理变量保存到本机 `~/.config/life-note/proxy.env`，合并进已有文件；该文件只记录本机代理地址与直连列表，不保存订阅链接。后续 [Zsh 配置](./Zsh.md) 会加载它：
+将这些代理变量保存到本机 `~/.config/life-note/proxy.env`，合并进已有文件；该文件只记录本机代理地址与直连列表，不保存订阅链接。后续 [Zsh 配置](./Zsh.md) 会自动加载它：
 
 ```bash
 python3 - <<'PY_ENV'
@@ -222,7 +231,7 @@ path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
 start = '# >>> life-note proxy >>>'
 end = '# <<< life-note proxy <<<'
 names = ['SETUP_PROXY_URL', 'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy',
-         'https_proxy', 'NO_PROXY', 'no_proxy']
+         'https_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy']
 block = start + '\n' + '\n'.join(
     'export ' + name + '=' + shlex.quote(os.environ[name]) for name in names
 ) + '\n' + end + '\n'
@@ -242,6 +251,29 @@ path.write_text(updated)
 PY_ENV
 . "$HOME/.config/life-note/proxy.env"
 ```
+
+### Linux systemd 用户服务环境变量
+
+Linux 持久服务器上通过 `systemd --user` 启动的后台服务不会读取 `~/.zshrc`。如果希望用户级后台服务默认继承本机代理（同时保持回环和内网直连），写入 `~/.config/environment.d/80-life-note-proxy.conf` 并重载 systemd 用户管理器：
+
+```bash
+: "${SETUP_PROXY_URL:?先加载本机代理地址}"
+mkdir -p "$HOME/.config/environment.d"
+(
+  umask 077
+  cat > "$HOME/.config/environment.d/80-life-note-proxy.conf" <<EOF_ENVD
+HTTP_PROXY=$SETUP_PROXY_URL
+HTTPS_PROXY=$SETUP_PROXY_URL
+http_proxy=$SETUP_PROXY_URL
+https_proxy=$SETUP_PROXY_URL
+NO_PROXY=$NO_PROXY
+no_proxy=$NO_PROXY
+EOF_ENVD
+)
+systemctl --user daemon-reload
+```
+
+> `mihomo.service` 自身若不需要上级代理，不要让它走自己监听的端口形成回环；本配置里 Mihomo 订阅 provider 已显式声明 `'proxy': 'DIRECT'`。更新代理端口或停用代理时，同步修改或删除该文件再执行 `systemctl --user daemon-reload`。
 
 ### Magpie 后台服务
 
@@ -321,4 +353,4 @@ PY
 
 Clash Verge Rev 使用客户端的订阅更新和软件更新功能。Mihomo 更换官方二进制后重新执行配置检查并重启服务，保留现有订阅配置与缓存。
 
-停用时，先关闭客户端的系统代理，或执行 `systemctl --user disable --now mihomo.service`，再移除本次添加的终端代理变量、Magpie 代理设置和 Docker 服务代理配置，恢复原值。
+停用时，先关闭客户端的系统代理，或执行 `systemctl --user disable --now mihomo.service`，再移除 `~/.config/life-note/proxy.env`、Linux 的 `~/.config/environment.d/80-life-note-proxy.conf`（并执行 `systemctl --user daemon-reload`）、Magpie 代理设置和 Docker 服务代理配置，恢复原值。

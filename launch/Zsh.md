@@ -2,9 +2,11 @@
 
 > 目标：在 Linux / macOS 上完成 Zsh、Oh My Zsh、Powerlevel10k、常用插件、fzf、zoxide、Nerd Font，以及 nvm、Node.js LTS、npm 和 pnpm 的完整配置。
 
-按 [新设备开发环境配置](./Environment.md) 执行时，先完成其第 1–3 节，再执行本篇第 1–13 节。验收完成后，返回该文档第 5 节继续安装 Codex 和 Claude Code。
+按 [新设备开发环境配置](./Environment.md) 执行时，先完成其第 1–4 节，再执行本篇第 1–13 节。验收完成后，返回该文档第 6 节在 nvm 下正式安装 Codex 和 Claude Code。
 
 已有 nvm、Node.js、Shell 配置块时直接复用；示例中的完整 `.zshrc` 只作为合并参考，不覆盖基础配置、代理、凭据入口或其他工具的初始化。Git clone 目标目录已存在时先检查其远端和状态，不重复 clone。
+
+> 网络说明：本篇的 Oh My Zsh、Powerlevel10k、插件、fzf、zoxide 与 nvm 安装脚本位于 GitHub。若当前设备尚未打通代理，优先先完成 [代理软件与订阅配置](./Proxy.md)；如确实处于无代理环境，Node 下载可通过 `NVM_NODEJS_ORG_MIRROR="https://npmmirror.com/mirrors/node"` 走国内镜像。
 
 ## 最终目录结构
 
@@ -25,6 +27,7 @@
 │   └── share/zsh/fzf/
 ├── .nvm/
 │   └── current -> versions/node/vxx
+├── .zshenv
 ├── .zshrc
 └── .p10k.zsh
 ```
@@ -196,11 +199,13 @@ curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh 
 
 ## 8. 安装 nvm、Node.js、npm 和 pnpm
 
-按 [nvm 官方安装说明](https://github.com/nvm-sh/nvm#installing-and-updating) 在当前 Shell 加载 nvm，并安装 Node.js LTS。`NVM_SYMLINK_CURRENT` 让后面的 Zsh PATH 始终指向当前使用的 Node 版本：
+按 [nvm 官方安装说明](https://github.com/nvm-sh/nvm#installing-and-updating) 在当前 Shell 加载 nvm，并安装 Node.js LTS。`NVM_SYMLINK_CURRENT` 让后面的 Zsh PATH 始终指向当前使用的 Node 版本；无代理或国内网络建议先启用 `NVM_NODEJS_ORG_MIRROR`：
 
 ```bash
 export NVM_DIR="$HOME/.nvm"
 export NVM_SYMLINK_CURRENT=true
+# 无代理或国内网络时取消注释以走镜像：
+# export NVM_NODEJS_ORG_MIRROR="https://npmmirror.com/mirrors/node"
 if [ ! -s "$NVM_DIR/nvm.sh" ]; then
   curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh \
     | PROFILE=/dev/null bash
@@ -211,6 +216,8 @@ nvm alias default 'lts/*'
 nvm use default
 npm install -g pnpm
 ```
+
+> 无代理安装 `pnpm` 时可追加 `--registry=https://registry.npmmirror.com`。
 
 npm 随 Node 一起安装，全局包放在 nvm 管理的用户目录中。后续通过 npm 安装 Codex 和 Claude Code 时，继续使用这套 Node/npm。
 
@@ -390,7 +397,34 @@ nvm() {
 command -v zoxide &>/dev/null && eval "$(zoxide init zsh)"
 ```
 
-交互终端读取 `.zshrc`。非交互脚本、systemd / launchd 服务需要显式加载 `nvm.sh` 或使用实际的可执行文件路径；nvm 的加载代码统一维护在本篇的 Shell 配置中。
+交互终端读取 `.zshrc`。为了让通过 `ssh host 'command'` 或后台脚本调用的非交互 Zsh 也能找到 `~/.local/bin`、`pnpm` 和 `nvm` 默认 Node，幂等补充轻量 `~/.zshenv`（只维护基础 PATH，不加载耗时的交互插件与主题）：
+
+```shell
+touch "$HOME/.zshenv"
+if ! grep -q '# >>> life-note path >>>' "$HOME/.zshenv"; then
+cat >> "$HOME/.zshenv" <<'EOF_ZSHENV'
+
+# >>> life-note path >>>
+export PNPM_HOME="$HOME/.local/share/pnpm"
+export NVM_DIR="$HOME/.nvm"
+export NVM_SYMLINK_CURRENT=true
+typeset -U path
+path=(
+  "$HOME/.local/bin"
+  "$PNPM_HOME"
+  "$NVM_DIR/current/bin"
+  "/opt/homebrew/bin"
+  "/usr/local/bin"
+  "$HOME/bin"
+  $path
+)
+export PATH
+# <<< life-note path <<<
+EOF_ZSHENV
+fi
+```
+
+systemd / launchd 服务仍建议显式配置环境变量或使用绝对路径；nvm 的交互加载代码统一维护在本篇的 `.zshrc` 中。
 
 ## 11. 写入 `.p10k.zsh`
 
