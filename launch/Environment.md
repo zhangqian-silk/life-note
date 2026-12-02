@@ -1,90 +1,149 @@
-# 新设备开发环境配置（Linux / macOS）
+# 新设备持久化配置（Agent 执行手册）
 
-目标：让 agent 在一台新设备上完成基础开发环境、Codex、Claude Code 和 Magpie 的安装、接入与验证。默认使用普通用户，适用于 macOS 和常见 Linux 发行版；Windows 原生环境见 [Windows 专区](./windows/index.md)。
+> **还没跑起引导 Agent？** 请先看上一页 [新机冷启动（人工直接复制执行）](./Bootstrap.md)，3 分钟装好 Claude Code / Codex（或接入 Persona Link），再把本页交给 Agent 执行。Windows 原生环境见 [Windows 专区](./windows/index.md)。
 
-默认组件：Zsh 配套环境（Oh My Zsh、Powerlevel10k、补全与高亮插件、fzf、zoxide、Nerd Font）、Git、SSH、curl、jq、ripgrep、Python 3、Node.js LTS / npm / pnpm、Docker / Compose、代理软件（Clash Verge Rev / Mihomo）、Codex CLI、Claude Code、Magpie。
+本手册同时面向**执行任务的 Agent** 和**审阅/排查的机主本人**：
 
-## 1. 给执行 agent 的约定
+- **给人看**：每节开头用一句话说明“为什么做、装什么、要不要人工配合”，方便你随时掌控进度和理解整台机器的结构。
+- **给 Agent 看**：所有步骤按依赖编号、幂等合并、不破坏已有配置，且配有明确的验收命令与红线约束。
 
-按本文顺序逐节执行，每节完成后验证结果。命令失败时先处理失败原因，再继续依赖它的步骤；不要把所有代码块拼成一个脚本运行。
+---
 
-- 先识别系统、CPU 架构、当前用户、Shell 和现有版本。已有可用组件可以复用，避免重复安装不同来源的同名程序。
-- 系统包通过系统包管理器安装；Node 使用用户级 nvm；Codex 和 Claude Code **按本文要求通过 npm 安装**；Magpie 使用官方发行版本。
-- 保留已有代理、PATH、Git 身份、SSH 密钥及 agent 配置。重跑时检查是否已安装、是否已有配置块；只合并必要字段，不覆盖整个配置文件。
-- 凭据通过用户提供的安全渠道、交互输入或登录流程取得，不写入本仓库、报告、命令历史或完整配置输出。以下变量名和示例域名都不是可用凭据。
-- 有 sudo 或浏览器登录交互时，让用户完成对应步骤；继续完成其他独立工作，并在最终报告中列出待完成项。不要把“安装成功”当成“模型调用成功”。
+## 全景速览：这台机器将如何组织与维护？
 
-需要提前确定的信息：
+长期用一台 Mac 或 Linux 服务器，最容易踩的坑是工具来源五花八门（apt、brew、git clone、curl 脚本、npm 全局包混装），半年后升级必冲突、换机必漏配。本方案采用**「4 层职责分工」**收口，跨 macOS 与 Linux 统一管理：
 
-|信息|用途|获取方式|
+|维护层|管什么|统一工具|日常升级|
+|---|---|---|---|
+|**第 1 层：OS 底座与 GUI**|系统基础包、编译链、`zsh`、`git`、`tmux`、Docker、字体、桌面代理|Linux 用 `apt`/`dnf`；macOS 用 Homebrew|系统更新 / `brew upgrade`|
+|**第 2 层：运行时与跨平台 CLI**|`node`、`pnpm`、`python`、`uv`、`fzf`、`zoxide`、`ripgrep`、`jq`、`gh`、**原生 `codex`**、按需 `go`|**`mise`**（单一清单 `launch/config/mise.toml`）|**`mise up`** 一条命令升级|
+|**第 3 层：热更新与守护组件**|**原生 Claude Code**、**Magpie 网关**、Mihomo / Clash Verge Rev、Oh My Zsh / P10k|保留各自官方安装器与守护服务|Claude 自动更新、`magpie update`、`omz update`|
+|**第 4 层：配置与持久化底座**|`.zshrc`、`.zshenv`、`.p10k.zsh`、`.gitconfig`、`.tmux.conf`；Linux `linger`/`environment.d`；macOS `launchd`/Keychain|仓库 `launch/config/`（多机进阶可选 `chezmoi`）|拉取仓库合并或 `chezmoi update`|
+
+### 执行路线图与人机分工
+
+|阶段|主要动作|需要人工配合吗？|
 |---|---|---|
-|系统、架构、普通用户名、sudo 是否可用|选择安装命令|本机检测|
-|`GIT_USER_NAME`、`GIT_USER_EMAIL`|Git 提交身份|用户提供；已有值优先保留|
-|`PROXY_SUBSCRIPTION_URL`、已有代理地址、内部 CA（如需）|配置代理与访问软件源、模型服务|用户或设备管理配置|
-|Magpie 模式：新建 / 恢复备份 / 连接已有网关|选择第 7 节的接入路径|默认本机新建|
-|Relay 地址、API 协议、认证方式、模型列表|配置内部 provider|服务管理员提供|
-|DeepSeek API key、Factory 等订阅账号|配置用户实际拥有的 provider|用户提供或交互登录|
-|Codex 与 Claude Code 各自使用的模型 ID|选择默认模型|从 `magpie models` 的实际结果中选|
+|**1. 探测与备份**|识别系统/架构/网络现状，将旧配置备份到仓库外|仅确认缺省参数（Git 身份、网络模式等）|
+|**2. OS 底座工具**|安装 `zsh`、`git`、`tmux`、编译链、Homebrew（Mac）|可能需要输入 `sudo` 密码 / 点选 Xcode 弹窗|
+|**3. 网络与代理**|按需配置 Clash Verge Rev / Mihomo 或持久化已有代理|需要提供订阅链接或在桌面端导入订阅|
+|**4. Git 与 SSH**|设置提交身份、全局忽略、`ed25519` 密钥与保活|需要设置密钥口令并登记公钥到 Git 服务|
+|**5. `mise` 与 Zsh**|一条 `mise install` 拉齐运行时与 CLI，配好 Zsh 生态|全自动（字体在显示终端的电脑设置）|
+|**6. 原生 Claude 与收口**|安装原生版 Claude Code，清理冷启动临时 Node，`gh` 登录|`gh auth login` 需浏览器确认|
+|**7. Docker 与可选 Go**|按需安装 Docker Engine / Desktop 与 Go|可能需要 `sudo` 或确认 Docker Desktop 弹窗|
+|**8. 持久化底座**|Linux `linger` + `environment.d` + `tmux`；Mac Keychain + `launchd`|Linux `enable-linger` 需 `sudo`|
+|**9. Magpie 网关**|安装 daemon，接入 provider/备份，绑定模型并清理临时变量|需输入 API Key / 订阅登录 / 备份口令|
+|**10. 验收与交接**|核对版本、路径唯一性、持久化与双 CLI 真实对话冒烟|查阅最终脱敏交接报告，处理待办项|
 
-检测命令：
+---
+
+## 1. 环境探测、参数确认与配置备份
+
+> **本节目标**：动手前摸清机器现状并做安全备份，避免误覆盖已有配置。 ｜ **人工配合**：确认缺失参数（姓名/邮箱、网络模式、可选组件）。
+
+### 给 Agent 的红线约束
+
+- **逐节执行并验证**：任何步骤失败先排查原因，不要把多节拼成一个脚本盲跑。
+- **单一安装来源**：特别是 `claude` 和 `codex`，切换为原生二进制后必须清理冷启动阶段的 `~/.local/bootstrap-node`，杜绝 `PATH` 冲突。
+- **幂等合并**：保留已有代理、PATH、Git 身份、SSH 密钥、MCP、skills 与其他 provider，不整文件覆盖。
+- **凭据零泄露**：API Key、Token、订阅链接、备份口令与带 key 的 Web URL 严禁写入仓库、日志、历史记录或最终报告。
+- **以真实对话为准**：不要把 `--version` 通过或 `/v1/models` 返回当成“模型可用”；遇 `sudo` 或交互登录及时提示用户，并继续完成其余独立步骤。
+
+### 待确认参数表
+
+|参数|用途|默认策略|
+|---|---|---|
+|系统、架构、普通用户名、`sudo` 可用性|自动匹配命令分支|本机检测|
+|`DEVICE_ROLE`（macOS 工作站 / Linux 服务器）|决定桌面工具 vs 服务端持久化项|用户指定或按系统判断|
+|`NETWORK_MODE`（订阅代理 / 已有代理 / 无代理镜像）|决定第 3 节路径与镜像变量|本机检测 + 用户确认|
+|`GIT_USER_NAME`、`GIT_USER_EMAIL`|Git 提交身份|优先保留已有值，缺失问用户|
+|`PROXY_SUBSCRIPTION_URL`、内部直连域名、内部 CA（如需）|配置代理客户端与 `NO_PROXY`|用户通过安全渠道提供|
+|可选组件（Docker / Go / Magpie 模式）|避免轻量设备装冗余软件|默认 Docker=是、Go=按需、Magpie=本机新建|
+|Provider 来源与双 CLI 默认模型 ID|第 9 节接入与绑定|从 `magpie models` 实际列表选取|
+
+### 只读探测命令
 
 ```bash
 uname -s
 uname -m
 id -un
-printf '%s\n' "$SHELL"
+printf 'SHELL=%s\n' "$SHELL"
 if [ -f /etc/os-release ]; then cat /etc/os-release; fi
-for tool in zsh git ssh curl jq rg python3 node npm docker codex claude magpie; do
-  command -v "$tool" || true
+printf 'PROXY_ENV=%s\n' "${HTTPS_PROXY:-${https_proxy:-none}}"
+[ -d "$HOME/.local/bootstrap-node" ] && printf 'BOOTSTRAP_NODE=present\n' || printf 'BOOTSTRAP_NODE=absent\n'
+for tool in zsh git git-lfs ssh curl wget tmux tree htop rsync mise node pnpm python3 uv fzf zoxide rg jq gh go docker codex claude magpie; do
+  printf '%-10s %s\n' "$tool" "$(command -v "$tool" 2>/dev/null || printf 'missing')"
 done
 ```
 
-开始修改前，把已有的 `~/.zshrc`、`~/.zprofile`、`~/.gitconfig`、`~/.codex/config.toml`、`~/.codex/auth.json`、`~/.claude/settings.json`、`~/.claude.json` 和已有 Magpie 配置备份到**仓库之外**。备份目录权限设为 `700`，含凭据文件设为 `600`。只备份存在的文件，记录备份位置。
+### 仓库外配置备份
 
-### 联网准备
+修改任何配置前，将已存在的文件备份到仓库之外（目录 `700`、敏感文件 `600`），记录备份路径以便随时回退：
 
-先复用设备已有代理和证书。完成第 2 节的系统基础工具安装后，执行 [代理软件与订阅配置](./Proxy.md)，使用订阅链接建立本机代理，再继续后面的开发工具安装。若当前网络无法取得基础安装包，先由用户提供可用网络出口或离线安装包。
+```bash
+backup_dir="$HOME/.config/life-note/backups/$(date +%Y%m%d-%H%M%S)"
+umask 077
+mkdir -p "$backup_dir"
+chmod 700 "$backup_dir"
+for f in \
+  "$HOME/.zshrc" "$HOME/.zprofile" "$HOME/.zshenv" "$HOME/.bashrc" "$HOME/.profile" \
+  "$HOME/.gitconfig" "$HOME/.gitignore_global" "$HOME/.ssh/config" "$HOME/.tmux.conf" \
+  "$HOME/.config/mise/config.toml" \
+  "$HOME/.codex/config.toml" "$HOME/.codex/auth.json" \
+  "$HOME/.claude/settings.json" "$HOME/.claude.json"
+do
+  [ -e "$f" ] || continue
+  rel="${f#"$HOME"/}"
+  mkdir -p "$backup_dir/$(dirname "$rel")"
+  cp -a "$f" "$backup_dir/$rel"
+done
+printf '已备份至: %s\n' "$backup_dir"
+```
 
-## 2. 安装系统基础工具
+---
 
-以下分支只执行与当前系统匹配的一支。全新设备缺少 sudo 权限时，先由管理员完成系统包安装。
+## 2. 安装 OS 底座工具（第 1 层）
+
+> **本节目标**：用系统包管理器装齐底座工具、编译链与基础运维命令；跨平台开发 CLI（`fzf`、`zoxide`、`rg`、`jq`、`gh`、`uv`、`codex`）留给第 5 节的 `mise` 统一管，避免重复安装。 ｜ **人工配合**：可能需要 `sudo` 密码或确认 macOS Xcode 弹窗。
+
+仅执行与当前系统匹配的分支。
 
 ### Ubuntu / Debian
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y \
-  ca-certificates curl git openssh-client zsh jq ripgrep \
-  python3 python3-pip python3-venv build-essential pkg-config gzip unzip
+  ca-certificates curl wget git git-lfs openssh-client zsh \
+  tmux tree htop rsync vim python3 python3-venv \
+  build-essential pkg-config gzip unzip gnupg
 ```
 
 ### Fedora
 
 ```bash
 sudo dnf install -y \
-  ca-certificates curl git openssh-clients zsh jq ripgrep \
-  python3 python3-pip gcc gcc-c++ make pkgconf-pkg-config gzip unzip
+  ca-certificates curl wget git git-lfs openssh-clients zsh \
+  tmux tree htop rsync vim python3 \
+  gcc gcc-c++ make pkgconf-pkg-config gzip unzip
 ```
 
-其他 Linux 发行版先根据 `/etc/os-release` 找到对应包管理器和官方安装方式，不套用 Ubuntu 的仓库地址。
+其他 Linux 发行版根据 `/etc/os-release` 选用对应官方包管理器，不套用 Ubuntu 仓库地址。
 
 ### macOS
 
-先检查 Command Line Tools：
+先确认 Xcode Command Line Tools 已安装（未安装时运行 `xcode-select --install` 并等待系统弹窗完成）：
 
 ```bash
 xcode-select -p
 ```
 
-如果尚未安装，执行 `xcode-select --install`，等待用户完成系统安装窗口，再继续。系统自带 `/bin/zsh`，可以直接使用。
-
-没有 Homebrew 时，使用 [Homebrew 官方安装方式](https://brew.sh/)：
+再检查并安装 [Homebrew](https://brew.sh/)（无代理且直连 GitHub 不通时，先完成第 3 节代理配置再装，或改用国内镜像源）：
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-依据安装器打印的实际路径加载 Homebrew；Apple Silicon 通常为 `/opt/homebrew`，Intel 通常为 `/usr/local`：
+按实际安装路径加载 Homebrew（Apple Silicon 通常为 `/opt/homebrew`，Intel 为 `/usr/local`），安装基础工具：
 
 ```bash
 if [ -x /opt/homebrew/bin/brew ]; then
@@ -92,95 +151,210 @@ if [ -x /opt/homebrew/bin/brew ]; then
 elif [ -x /usr/local/bin/brew ]; then
   eval "$(/usr/local/bin/brew shellenv)"
 fi
-brew install git jq ripgrep python pkgconf
+brew install git git-lfs wget tmux tree htop rsync pkgconf
 ```
 
-将安装器要求的 `brew shellenv` 行合并到 `~/.zprofile`，避免重复追加。第 4 节链接的 Zsh 配置也会让非登录 Zsh 加载 Homebrew。不要使用 `sudo brew install`。
+将 `brew shellenv` 幂等合并到 `~/.zprofile`（避免重复追加）；严禁使用 `sudo brew install`。
 
-### 配置代理软件
+---
 
-执行 [代理软件与订阅配置](./Proxy.md)：桌面使用 Clash Verge Rev，Linux 服务器使用 Mihomo。根据订阅链接导入节点并验证代理可用，保存本机代理地址与直连列表后，继续本文第 3 节。
+## 3. 配置网络与代理持久化
 
-## 3. Git 与 SSH
+> **本节目标**：把外网访问和内网直连规则一次性配稳，确保后续 `mise`、Oh My Zsh、Docker 和 Magpie 都能稳定联网。 ｜ **人工配合**：提供订阅链接，或在桌面端确认导入订阅。
 
-如果尚未设置提交身份，使用用户确认的值；不要从设备登录名猜测姓名和邮箱：
+按当前设备的 `NETWORK_MODE` 三选一执行，详细步骤见 [代理软件与订阅配置](./Proxy.md)：
+
+- **模式 A（部署订阅代理，推荐）**：macOS / Linux 桌面安装 Clash Verge Rev，Linux 服务器安装 Mihomo + `systemd --user`，导入用户订阅并验收节点。
+- **模式 B（复用已有代理地址）**：直接按 [Proxy.md 第 3 节](./Proxy.md#_3-连接终端、后台服务、magpie-与-docker) 将已有代理地址写入 `~/.config/life-note/proxy.env`（及 Linux 的 `~/.config/environment.d/`）。
+- **模式 C（暂时无代理）**：跳过代理客户端，后续在 `mise`、Node、`uv` 步骤显式开启国内镜像，将强依赖 GitHub Releases 的工具记录在待办中，待网络就绪后补装。
+
+完成后返回本文第 4 节。
+
+---
+
+## 4. Git、SSH 与全局忽略
+
+> **本节目标**：配好提交身份、防止 Agent 本地私有文件误提交进仓库，并配好 SSH 密钥与断线保活。 ｜ **人工配合**：提供 Git 姓名/邮箱（若缺失）、输入密钥口令并登记公钥。
+
+### 4.1 Git 提交身份与全局忽略
+
+先检查已有值，不从系统登录名猜测姓名和邮箱：
 
 ```bash
-git config --global --get user.name
-git config --global --get user.email
+git config --global --get user.name || true
+git config --global --get user.email || true
 ```
 
-缺少配置时再执行：
+缺失时再写入，并初始化 `git-lfs`：
 
 ```bash
 : "${GIT_USER_NAME:?先设置用户提供的 Git 姓名}"
 : "${GIT_USER_EMAIL:?先设置用户提供的 Git 邮箱}"
 git config --global user.name "$GIT_USER_NAME"
 git config --global user.email "$GIT_USER_EMAIL"
+git config --global init.defaultBranch main
+git lfs install
 ```
 
-全新环境可设置 `git config --global init.defaultBranch main`；已有仓库的分支不受它影响。GitHub、公司 Git 服务分别按实际授权方式连接，优先复用可用的 SSH agent 或凭据管理器。
-
-使用 SSH 且没有现有密钥时，执行下面的交互命令。目标文件已存在时不覆盖；口令由用户输入：
+写入全局忽略文件 `~/.gitignore_global`，自动排除本地 Agent 私有配置和系统临时文件：
 
 ```bash
-ssh-keygen -t ed25519 -C "$GIT_USER_EMAIL"
+touch "$HOME/.gitignore_global"
+for pattern in '**/.claude/settings.local.json' '.DS_Store' '*.swp'; do
+  grep -qxF "$pattern" "$HOME/.gitignore_global" || printf '%s\n' "$pattern" >> "$HOME/.gitignore_global"
+done
+git config --global core.excludesfile "$HOME/.gitignore_global"
 ```
 
-将生成的 `.pub` 公钥登记到目标 Git 服务，再用目标仓库执行 `git ls-remote <仓库地址>` 验证访问。不要复制旧设备的私钥到仓库，也不要关闭 SSH 主机密钥校验。
+### 4.2 SSH 密钥与连接保活
 
-## 4. 配置 Zsh 配套环境与 Node.js / npm
-
-执行 [Zsh 环境配置](./Zsh.md) 的第 1–13 节，完成整套环境：Zsh、Oh My Zsh、Powerlevel10k、补全与高亮插件、fzf、zoxide、Nerd Font，以及 nvm、Node.js LTS、npm 和 pnpm。Powerlevel10k 及仓库中的 `.p10k.zsh` 配置是这套环境的一部分。
-
-Zsh、Node/npm 的安装、Shell 配置迁移、PATH 与终端字体设置统一维护在该文档中。完成其验收后，返回本文第 5 节继续安装 Codex 和 Claude Code。
-
-## 5. 通过 npm 安装 Codex 与 Claude Code
-
-先读取注册表中的版本和 Node 要求，确认当前 LTS 满足要求，再安装：
+没有 `ed25519` 密钥时交互生成（绝不覆盖已有私钥）：
 
 ```bash
-npm view @openai/codex version engines --json
-npm view @anthropic-ai/claude-code version engines --json
-npm install -g @openai/codex@latest @anthropic-ai/claude-code@latest
+if [ ! -e "$HOME/.ssh/id_ed25519" ]; then
+  ssh-keygen -t ed25519 -C "$GIT_USER_EMAIL"
+fi
+```
+
+幂等追加 SSH 连接保活与身份隔离配置（macOS 自动启用钥匙串托管，不覆盖已有 Host 块）：
+
+```bash
+mkdir -p "$HOME/.ssh"
+chmod 700 "$HOME/.ssh"
+touch "$HOME/.ssh/config"
+chmod 600 "$HOME/.ssh/config"
+if ! grep -q '# >>> life-note ssh >>>' "$HOME/.ssh/config"; then
+  if [ "$(uname -s)" = "Darwin" ]; then
+cat >> "$HOME/.ssh/config" <<'EOF_SSH_MAC'
+
+# >>> life-note ssh >>>
+Host *
+  AddKeysToAgent yes
+  UseKeychain yes
+  IdentitiesOnly yes
+  ServerAliveInterval 30
+  ServerAliveCountMax 3
+# <<< life-note ssh <<<
+EOF_SSH_MAC
+  else
+cat >> "$HOME/.ssh/config" <<'EOF_SSH_LINUX'
+
+# >>> life-note ssh >>>
+Host *
+  IdentitiesOnly yes
+  ServerAliveInterval 30
+  ServerAliveCountMax 3
+# <<< life-note ssh <<<
+EOF_SSH_LINUX
+  fi
+fi
+```
+
+将 `.pub` 公钥登记到 GitHub / 公司 Git 平台后，用 `git ls-remote <仓库地址>` 验证连通性。不要把私钥复制进仓库，也不要关闭主机密钥校验。
+
+---
+
+## 5. 安装 `mise` 统一工具链与 Zsh 环境（第 2 层）
+
+> **本节目标**：用一份声明式清单 `mise.toml` 一次性拉齐 Node、Python、`uv`、`fzf`、`zoxide`、`ripgrep`、`jq`、`gh` 与原生版 `codex`，再配好 Zsh 主题与插件，彻底告别零散脚本。 ｜ **人工配合**：无（若需本机终端显示图标，最后在终端设置字体即可）。
+
+### 5.1 安装 `mise` 并应用统一清单
+
+按 [mise 官方文档](https://mise.jdx.dev/getting-started.html) 安装用户级单二进制（无需 `sudo`；macOS 也可用 `brew install mise`，二选一不重复装）：
+
+```bash
+if ! command -v mise >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/mise" ]; then
+  curl -fsSL https://mise.run | sh
+fi
+export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
+mise --version
+```
+
+将仓库里的 `launch/config/mise.toml` 放到 `~/.config/mise/config.toml`（已有配置时只合并缺失工具，不覆盖用户自定义版本）：
+
+```bash
+mkdir -p "$HOME/.config/mise"
+if [ ! -e "$HOME/.config/mise/config.toml" ]; then
+  cp launch/config/mise.toml "$HOME/.config/mise/config.toml"
+fi
+```
+
+> 无代理模式下可先导出 `export MISE_NODE_MIRROR_URL="https://npmmirror.com/mirrors/node/"`、`export npm_config_registry="https://registry.npmmirror.com"` 和 `export UV_DEFAULT_INDEX="https://pypi.tuna.tsinghua.edu.cn/simple"`。
+
+一键安装并核验清单中的所有工具：
+
+```bash
+mise install
+mise ls
+node -v && pnpm -v && python3 --version && uv --version
+fzf --version && zoxide --version && rg --version | head -n 1 && jq --version && gh --version | head -n 1
 codex --version
+```
+
+### 5.2 配置 Zsh 配套环境
+
+执行 [Zsh 环境配置](./Zsh.md) 的第 1–11 节，完成 Zsh、Oh My Zsh、Powerlevel10k（仓库配套「海上生明月」`.p10k.zsh`）、补全与高亮插件、`mise activate zsh`、`fzf`/`zoxide` 集成、`~/.zshenv`（含 `mise/shims`）和 Nerd Font 配置。
+
+验收通过后返回本文第 6 节。
+
+---
+
+## 6. 正式安装原生版 Claude Code、授权 `gh` 并清理冷启动残留
+
+> **本节目标**：把 Claude Code 切换为官方原生二进制（不绑定 Node 版本、支持自动更新），确认 `claude` 与 `codex` 来源唯一后，清理冷启动阶段的临时目录。 ｜ **人工配合**：如需使用 `gh`，配合完成浏览器授权。
+
+### 6.1 安装官方原生版 Claude Code
+
+按 [Claude Code 官方安装说明](https://code.claude.com/docs/en/setup) 安装原生二进制到 `~/.local/bin/claude`（macOS 也可用 `brew install --cask claude-code`，二选一不混装）：
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
 claude --version
-npm ls -g --depth=0
+claude doctor
 ```
 
-这两条 npm 包名来自 [OpenAI 官方 Codex CLI 文档](https://developers.openai.com/codex/cli/) 和 [Claude Code 官方 npm 安装说明](https://code.claude.com/docs/en/setup#install-with-npm)。安装保留默认 optional dependencies，不加 `--omit=optional`，也不使用 `sudo npm install -g`。如果当前 npm 版本遇到 Claude 文档列出的兼容问题，按其安装故障页面处理后重试，保持 npm 安装这一目标。
+> 如果设备仍处于纯无代理网络、暂时连不上 `claude.ai`，可先执行 `mise use -g "npm:@anthropic-ai/claude-code@latest"`（配合 `npm_config_registry=https://registry.npmmirror.com`）过渡；代理打通后再切换回原生安装器并执行 `mise unuse -g "npm:@anthropic-ai/claude-code"`。
 
-如果执行路径来自旧的 Homebrew、独立安装器或系统 Node，先检查 `command -v codex`、`command -v claude` 和 PATH 优先级，确保实际运行的是这次 npm 安装的版本。以后切换 nvm 的 Node 主版本时，需在新版本下重新安装这两个全局包。
+### 6.2 核验双 CLI 来源唯一并清理临时 Node
 
-先完成二进制安装即可；模型登录和默认模型选择在第 7 节统一通过 Magpie 完成。
-
-## 6. Python 与 Docker
-
-### Python 3
-
-系统安装完成后检查解释器，项目依赖放在各自的虚拟环境里：
+确认 `codex` 与 `claude` 均不再指向 `~/.local/bootstrap-node` 或冗余旧副本：
 
 ```bash
-python3 --version
-python3 -m pip --version
+which -a codex || true
+which -a claude || true
 ```
 
-以下示例在目标项目根目录执行，已有 `.venv` 时复用，不重复创建：
+验证通过后移除冷启动临时目录：
 
 ```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install --upgrade pip
-deactivate
+if [ -d "$HOME/.local/bootstrap-node" ]; then
+  rm -rf "$HOME/.local/bootstrap-node"
+fi
 ```
 
-把 `.venv/` 放入项目的 `.gitignore`。不要用 `sudo pip` 修改系统 Python；macOS 也不要替换系统自带的 Python 路径。
+> 正在运行冷启动引导 Agent 时删除该目录不会中断当前会话；重开终端后会直接启用正式原生版。
 
-### Ubuntu / Debian：Docker Engine
+### 6.3 GitHub CLI 授权（按需）
 
-新设备从 Docker 官方仓库安装 Engine、Buildx 和 Compose 插件。已有 Docker、Podman 或 containerd 的设备先确认其用途和兼容性，不自动删除已有容器或运行时。
+`gh` 已由第 5 节的 `mise` 装好。如需提 Issue / PR 或托管 HTTPS Git 凭据，交互完成登录：
 
-在 Bash 中执行此块；它仅支持 Ubuntu / Debian，其他发行版走下一分支：
+```bash
+gh auth status || gh auth login
+gh auth setup-git
+```
+
+---
+
+## 7. Docker 与可选语言运行时
+
+> **本节目标**：按需安装容器环境与 Go 工具链；Python 3 与 `uv` 已在第 5 节装齐（项目内用 `uv venv` 或 `python3 -m venv .venv`，把 `.venv/` 写进 `.gitignore`，不执行 `sudo pip`）。 ｜ **人工配合**：Linux 安装 Docker 需 `sudo`，macOS 首次打开 Docker Desktop 需点选确认。
+
+### 7.1 Docker 与 Compose（按需）
+
+已有 Docker、Podman 或 containerd 时先确认用途，不自动卸载。
+
+#### Ubuntu / Debian：Docker Engine
 
 ```bash
 . /etc/os-release
@@ -207,11 +381,7 @@ sudo apt-get install -y docker-ce docker-ce-cli containerd.io \
 sudo systemctl enable --now docker
 ```
 
-先按 [Linux Docker 代理配置](./Proxy.md#linux-docker-engine) 设置服务代理并验证镜像拉取，再执行 `sudo docker compose version`。
-
-软件源方式参见 [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) / [Debian](https://docs.docker.com/engine/install/debian/) 官方文档。默认通过 `sudo docker` 使用；若用户需要免 sudo，再按 [Linux post-install](https://docs.docker.com/engine/install/linux-postinstall/) 配置。`docker` 组具有相当于 root 的主机权限，不把放宽 socket 权限作为修复办法。
-
-### Fedora：Docker Engine
+#### Fedora：Docker Engine
 
 ```bash
 sudo curl -fsSL https://download.docker.com/linux/fedora/docker-ce.repo \
@@ -221,20 +391,16 @@ sudo dnf install -y docker-ce docker-ce-cli containerd.io \
 sudo systemctl enable --now docker
 ```
 
-先按 [Linux Docker 代理配置](./Proxy.md#linux-docker-engine) 设置服务代理并验证镜像拉取，再执行 `sudo docker compose version`。
+Linux 安装后先按 [Proxy.md 的 Linux Docker 代理配置](./Proxy.md#linux-docker-engine) 设置服务代理，再执行 `sudo docker compose version` 与 `sudo docker run --rm hello-world`。默认通过 `sudo docker` 使用；若需免 sudo 按 [Linux post-install](https://docs.docker.com/engine/install/linux-postinstall/) 加入 `docker` 组，绝不放宽 socket 权限。
 
-参见 [Fedora 官方安装说明](https://docs.docker.com/engine/install/fedora/)。其他 Linux 发行版从 [Docker Engine 安装入口](https://docs.docker.com/engine/install/) 选择对应分支。
-
-### macOS：Docker Desktop
-
-按 [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/) 选择与 Apple Silicon / Intel 匹配的安装器。已配置 Homebrew 时也可按 [Homebrew cask](https://formulae.brew.sh/cask/docker-desktop) 执行：
+#### macOS：Docker Desktop
 
 ```bash
 brew install --cask docker-desktop
 open -a Docker
 ```
 
-首次启动需要用户完成安装窗口中的设置。按 [macOS Docker Desktop 代理配置](./Proxy.md#macos-docker-desktop) 使用系统代理，等待 Engine 就绪后执行：
+首次启动完成后，按 [macOS Docker Desktop 代理配置](./Proxy.md#macos-docker-desktop) 启用系统代理，再验证：
 
 ```bash
 docker version
@@ -242,28 +408,88 @@ docker compose version
 docker run --rm hello-world
 ```
 
-macOS 只有 Docker CLI 不能运行本地容器，还需要 Docker Desktop 提供的 Linux 虚拟机与 Engine。
+### 7.2 Go 工具链（可选，按需启用）
 
-## 7. 安装并接入 Magpie
-
-### 7.1 官方程序与后台服务
-
-这里的 Magpie 是 [yetone/magpie](https://github.com/yetone/magpie)，统一管理 agent 模型的本地网关。使用官方二进制，provider 和订阅通过配置或插件接入；不要求安装 Go 或自行编译。
-
-按 [Magpie 官方入门文档](https://usemagpie.ai/docs/start) 安装。普通设备使用官方安装器；无图形界面的 Linux 服务器可明确选择终端构建：
+直接交给 `mise` 管理，不需要手工下载解压：
 
 ```bash
-# 默认构建：macOS / Linux
+mise use -g go@latest
+go version
+```
+
+国内/无代理开发 Go 项目时可补充 `go env -w GOPROXY=https://goproxy.cn,direct`。
+
+---
+
+## 8. 持久化运行配置（Linux 服务器 vs macOS）
+
+> **本节目标**：让这台机器真正达到“长期在线、断网不丢任务、重启自动恢复”的标准。 ｜ **人工配合**：Linux 启用 `linger` 需 `sudo`；macOS 登记钥匙串可能需输入密钥口令。
+
+### 8.1 Linux 持久服务器
+
+1. **开启用户级 `linger`**（关键：否则退出 SSH 后，`systemd --user` 下的 Mihomo、Magpie 等服务会被自动终止）：
+
+```bash
+sudo loginctl enable-linger "$USER"
+loginctl show-user "$USER" -p Linger
+```
+
+期望输出 `Linger=yes`。
+
+2. **后台服务继承代理**：如启用了代理，确认已落盘 [Proxy.md 的 environment.d 配置](./Proxy.md#linux-systemd-用户服务环境变量) 并执行 `systemctl --user daemon-reload`。
+3. **非交互命令 PATH 兜底**：确认 `~/.zshenv`（由 [Zsh.md](./Zsh.md) 维护）已加入 `$HOME/.local/bin` 与 `$HOME/.local/share/mise/shims`，保证 `ssh host 'command'` 与后台任务能找到所有工具。
+4. **`tmux` 长会话持久化**：幂等写入轻量 `~/.tmux.conf`，日常远程开发和长任务统一放在 `tmux new -s work` 中，断线重连只需 `tmux attach`：
+
+```bash
+if [ ! -e "$HOME/.tmux.conf" ]; then
+cat > "$HOME/.tmux.conf" <<'EOF_TMUX'
+set -g mouse on
+set -g history-limit 50000
+set -g default-terminal "screen-256color"
+set -sg escape-time 10
+EOF_TMUX
+fi
+```
+
+### 8.2 macOS 持久工作站
+
+1. **登录与非登录 Shell 同步**：确认 `~/.zprofile` 含 `brew shellenv`，`~/.zshenv` 含 `mise/shims`，`~/.zshrc` 激活了 `mise`、`fzf`、`zoxide` 与代理文件。
+2. **SSH 密钥托管进 Keychain**（重启后无需反复输口令）：
+
+```bash
+[ -f "$HOME/.ssh/id_ed25519" ] && ssh-add --apple-use-keychain "$HOME/.ssh/id_ed25519"
+```
+
+3. **常驻服务与防休眠**：
+   - Clash Verge Rev 开启「开机自启」与「系统代理」。
+   - Magpie 通过第 9 节注册为 `launchd` 常驻服务。
+   - 跑长任务或作为远程节点时，可用 `caffeinate -dimsu` 防止自动休眠。
+
+### 8.3 多机配置同步建议（第 4 层）
+
+- **轻量方案（默认）**：以本仓库 `launch/config/`（`mise.toml`、`p10k.zsh.part-*`）作为唯一基线，同步时拉取最新仓库由 Agent 幂等合并。
+- **进阶方案**：拥有 3 台以上长期设备时，可执行 `mise use -g chezmoi`，用 `chezmoi` 模板化同步多机 dotfiles（天然区分 Mac/Linux 且隔离私钥）。
+
+---
+
+## 9. 安装并接入 Magpie 网关（第 3 层）
+
+> **本节目标**：安装 [yetone/magpie](https://github.com/yetone/magpie) 作为本地统一模型网关，统一管理 API Key、Relay 与订阅，把 Codex 和 Claude Code 绑定到选定模型，并清理冷启动阶段的临时直连变量。 ｜ **人工配合**：输入 API Key / 备份口令或完成订阅登录。
+
+### 9.1 安装与常驻守护
+
+```bash
+# 默认构建：macOS / Linux 桌面
 curl -fsSL https://usemagpie.ai/install.sh | sh
 ```
 
-服务器若要选择终端构建，用下面的命令**代替**上一条：
+无图形界面的 Linux 服务器使用终端构建**代替**上一条：
 
 ```bash
 curl -fsSL https://usemagpie.ai/install.sh | sh -s -- --tui
 ```
 
-按安装器提示更新 PATH，并检查：
+注册并启动常驻服务：
 
 ```bash
 magpie --version
@@ -273,30 +499,23 @@ magpie daemon status
 curl --noproxy '*' -fsS http://127.0.0.1:3425/
 ```
 
-Linux 使用用户级 systemd，macOS 使用 launchd。Linux 服务器如需登出后继续运行，由管理员按实际要求启用该用户的 linger。没有用户级服务管理器的容器可在独立终端运行 `magpie serve --web`，交给容器或已有进程管理器维护，不再启动第二份抢占端口的实例。
+安装后先按 [Proxy.md 的 Magpie 后台服务配置](./Proxy.md#magpie-后台服务) 配置本机代理，再添加 provider。网关默认 `127.0.0.1:3425`，Web 默认 `3430`；使用 `magpie daemon status` 输出的实际登录链接，切勿将带 key 的 URL 写入仓库或报告。
 
-安装完成后，按 [代理文档的 Magpie 配置](./Proxy.md) 为后台服务设置本机代理，再配置 provider。
+### 9.2 接入 Provider（三选一）
 
-网关默认是本机 `127.0.0.1:3425`，Web 默认端口为 `3430`。**使用 `magpie daemon status` 打印的实际登录链接**，其中带有 Web 登录 key，不将它提交到仓库。Web 的 key 与模型网关调用凭据不是同一个概念。
-
-### 7.2 选择 provider 的来源
-
-以下三种路径按设备用途选择；恢复已有配置后不用再重新添加相同 provider。
-
-**路径 A：新建本机配置（默认）。** 打开服务状态打印的 Web 登录链接，在 Providers 页面添加已有 API key、内部 Relay 和订阅。现成 preset 可直接添加，例如已有 DeepSeek key 时，在 Bash 中静默输入后添加（受保护的凭据注入可跳过输入部分）：
+- **路径 A：新建本机配置（默认）**。打开 Web 登录链接，在 Providers 页面添加 API Key、内部 Relay 或订阅。命令行无回显添加 DeepSeek preset 示例：
 
 ```bash
 if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
   printf 'DeepSeek API key: ' >&2
-  IFS= read -r -s DEEPSEEK_API_KEY
-  printf '\n' >&2
+  stty -echo; IFS= read -r DEEPSEEK_API_KEY; stty echo; printf '\n' >&2
 fi
 : "${DEEPSEEK_API_KEY:?需要有效的 DeepSeek API key}"
 magpie provider add deepseek "$DEEPSEEK_API_KEY"
 unset DEEPSEEK_API_KEY
 ```
 
-内部 Relay 要向管理员确认基础地址、协议（OpenAI Chat Completions / Responses / Anthropic Messages）、认证头和模型发现地址，不能只凭模型名猜测协议。已确认是 OpenAI 兼容接口时可参考以下模板，其他协议通过 Web 表单或 `magpie provider` 的当前帮助配置：
+已确认协议为 OpenAI 兼容的 Relay 参考（其他协议优先在 Web 表单配置）：
 
 ```bash
 : "${RELAY_BASE_URL:?提供包含实际 API 前缀的 Relay 地址}"
@@ -305,18 +524,16 @@ magpie provider add relay "url=$RELAY_BASE_URL" "key=$RELAY_API_KEY"
 unset RELAY_API_KEY
 ```
 
-变量不要通过含明文密钥的 `export ...` 命令写入历史。可以用受保护的凭据注入；人工终端用静默输入。Magpie CLI 添加命令的参数会短暂出现在本机进程参数中，共享设备优先在 Web 页面输入凭据。重复配置时用 `magpie provider set <现有 id> ...`，`add` 会创建另一个 provider。
-
-Factory 订阅使用 [Factory 社区认证插件](https://github.com/magpie-community/plugins/tree/main/packages/factory)，由用户完成登录：
+共享设备优先在 Web 界面输入凭据；修改已有项用 `magpie provider set <现有id> ...`。如需 Factory 订阅：
 
 ```bash
 magpie plugin add @magpie-community/opencode-factory-auth
 magpie plugin login factory
 ```
 
-ChatGPT 或 Claude 订阅可在 Magpie 中添加，也可分别完成 `codex login`、`claude` 的官方登录后让 Magpie 发现。只配置用户实际拥有的来源，不把某个 API key 当作订阅登录信息。
+ChatGPT / Claude 订阅可在 Magpie 中添加，或先完成官方登录后由 Magpie 自动发现。
 
-**路径 B：恢复用户提供的 Magpie 备份。** 在旧设备用 Magpie 的 Backup 导出，按需包含订阅登录；通过安全渠道把加密备份和口令交给新设备。在新设备上保留本机 agent 文件，再重新选择模型：
+- **路径 B：恢复旧设备的 Magpie 加密备份**（不覆盖本机 `.codex` / `.claude` 目录）：
 
 ```bash
 : "${MAGPIE_BACKUP:?提供本机已安全接收的 Magpie 备份路径}"
@@ -324,9 +541,7 @@ magpie restore --no-agents --no-library "$MAGPIE_BACKUP"
 magpie daemon restart
 ```
 
-由用户输入备份口令；恢复后检查插件是否就绪及订阅是否需要重新登录。不整目录覆盖旧设备的 HOME、`.codex` 或 `.claude`，避免带入机器路径与过期会话。
-
-**路径 C：复用已有 Magpie 网关。** 新设备仍可运行本机 Magpie，把远端当作一个 provider，不必复制远端的订阅凭据。若远端网关只监听回环地址，可在独立终端建立 SSH 转发：
+- **路径 C：复用远端 Magpie 网关**（通过 SSH 端口转发，无需复制远端订阅凭据）：
 
 ```bash
 : "${MAGPIE_SSH_TARGET:?提供 user@host}"
@@ -334,7 +549,7 @@ ssh -N -o ExitOnForwardFailure=yes \
   -L 127.0.0.1:13425:127.0.0.1:3425 "$MAGPIE_SSH_TARGET"
 ```
 
-保持该 SSH 进程运行，在另一个已加载 nvm / Magpie 的终端中配置 provider。认证使用管理员提供的**网关调用凭据**，下面假设远端使用 Bearer key：
+在另一终端用远端网关调用凭据接入：
 
 ```bash
 : "${MAGPIE_GATEWAY_KEY:?通过安全渠道提供远端网关调用凭据}"
@@ -343,20 +558,12 @@ magpie provider add remote-magpie \
 unset MAGPIE_GATEWAY_KEY
 ```
 
-远端使用其他认证方式时按管理员要求调整。后续模型 ID 以本机 `magpie models` 显示的远端 provider 命名空间为准。SSH 转发关闭后远端模型不可用，需要由登录会话或进程管理器保持连接。
-
-需要内网 Web 访问时，由服务端执行 `magpie daemon web on --lan`，使用状态输出中的实际内网地址与登录 key。不同网卡绑定、端口和访问策略以该服务配置为准；新设备的 `127.0.0.1` 始终指向新设备自己。本文不固化某台设备的 IP、账号或登录链接。
-
-### 7.3 为两个 CLI 选择模型
-
-先查看当前可用模型，再设置用户选定的默认值；不要硬编码某个设备才存在的模型：
+### 9.3 绑定双 CLI 默认模型并清理冷启动临时变量
 
 ```bash
 magpie models codex
 magpie models claude
 ```
-
-将实际选中的完整 ID 放入以下变量，格式通常是 `provider/model`，模型部分也可能包含 `/`：
 
 ```bash
 : "${CODEX_MODEL_ID:?从 magpie models codex 中选择完整模型 ID}"
@@ -367,9 +574,13 @@ magpie codex
 magpie claude
 ```
 
-让 Magpie 写入当前版本所需的 agent 配置，不手工拼接它管理的 Codex / Claude 认证字段，也不覆盖原有 MCP、skills、其他 provider 配置。检查启动环境中旧的 `OPENAI_BASE_URL`、`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN` 等是否与新配置冲突，只清理已确认属于旧接入的设置。已启动的 agent 需重新打开才能读取更新。
+**清理冷启动直连残留（关键）**：
 
-如需模型名显示 provider 在前，可为选定模型设置完整名称，再让这两个 agent 保留自定义名称：
+- 从当前终端与 Shell 配置中移除 [Bootstrap.md](./Bootstrap.md) 阶段临时导出的 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_API_KEY`、`ANTHROPIC_MODEL`、`ANTHROPIC_DEFAULT_*_MODEL`、`OPENAI_API_KEY`、`BOOTSTRAP_OPENAI_API_KEY`，防止环境变量覆盖 Magpie 配置。
+- 如冷启动时建过 `[model_providers.bootstrap]`，确认 `magpie codex` 生效后删掉该临时段。
+- 已打开的 Agent 终端需重开后才会生效。
+
+可选：让模型显示名按「provider 在前」展示：
 
 ```bash
 magpie model name "$CODEX_MODEL_ID" 'provider · 模型显示名'
@@ -377,55 +588,83 @@ magpie model suffix codex own
 magpie model suffix claude own
 ```
 
-将示例显示名改为该模型的实际 provider 与名称；Claude 使用另一个模型时也为它设置名称。Magpie 默认 provider 后缀为“模型名 · Provider”；`own` 让显式命名的模型按原样显示，新增且未命名的模型仍使用默认规则。显示名不会改变实际模型 ID。
+---
 
-## 8. 验收与交接
+## 10. 验收、交接与日常统一维护
 
-先完成 [代理软件与订阅验收](./Proxy.md)，确认订阅节点已加载，终端、Magpie 和 Docker 能使用预期网络出口。
+> **本节目标**：通过真实验收确认整机闭环可用，并给出一目了然的日常 4 步升级与回退方式。 ｜ **人工配合**：查阅脱敏交接报告，收尾标注为“待用户处理”的交互项。
 
-再完成 [Zsh 环境配置的验收](./Zsh.md#_13-验证)，确认 Powerlevel10k、插件、fzf、zoxide 和终端字体均已生效。再重新打开一个登录终端，确认版本和 PATH：
+### 10.1 整机端到端验收
+
+先分别确认 [代理验收](./Proxy.md#_4-验收与交接) 与 [Zsh 验收](./Zsh.md#_11-验证) 通过，再在新登录的 Zsh 中核对整套工具链、路径唯一性与持久化状态：
 
 ```bash
-zsh -lic 'zsh --version; fzf --version; zoxide --version; git --version; python3 --version; node --version; npm --version; pnpm --version; codex --version; claude --version; magpie --version'
-venv_check_dir="$(mktemp -d)"
-python3 -m venv "$venv_check_dir"
-"$venv_check_dir/bin/python" -m pip --version
+zsh -lic 'mise doctor; mise ls; zsh --version; git --version; tmux -V; gh --version | head -n 1; fzf --version; zoxide --version; rg --version | head -n 1; jq --version; python3 --version; uv --version; node --version; pnpm --version; codex --version; claude --version; magpie --version'
+zsh -lic 'which -a codex; which -a claude'
+test ! -d "$HOME/.local/bootstrap-node" && echo "bootstrap-node 已清理"
+if [ "$(uname -s)" = "Linux" ]; then
+  loginctl show-user "$USER" -p Linger
+fi
 magpie daemon status
 curl --noproxy '*' -fsS http://127.0.0.1:3425/
 ```
 
-Python 验证后只删除本次创建的 `$venv_check_dir` 目录。Linux 用 `sudo docker info`，macOS 用 `docker info`，确认有 Server 信息；`docker compose version` 与 `hello-world` 也应成功。
+Docker 验收：Linux 执行 `sudo docker info`、`sudo docker compose version`、`sudo docker run --rm hello-world`；macOS 执行不带 `sudo` 的对应命令。
 
-最后在新的空目录里用两个 CLI 分别发起一次最小模型请求，确认**实际生成回复**：
+最后在临时空目录中用两个 CLI 分别发起一次最小真实请求，确认**实际生成回复**：
 
 ```bash
 smoke_dir="$(mktemp -d)"
 codex exec --skip-git-repo-check -C "$smoke_dir" '只回复 OK，不调用工具，也不修改文件。'
 (cd "$smoke_dir" && claude -p '只回复 OK，不调用工具，也不修改文件。' --max-turns 1)
+rm -rf "$smoke_dir"
 ```
 
-在 Magpie 中确认两次请求走了预期 provider / 模型。连接失败、登录缺失、配额不足或工具调用协议不兼容都应报告为待解决问题，不能仅凭 `/v1/models` 有返回就判定完成。
+在 Magpie 中核对两次请求命中的 provider 与模型。任何连接失败、认证缺失或配额不足都必须作为待解决问题报告。
 
-agent 最终报告只包含：系统与架构、安装版本与程序路径、配置变更和备份位置、Zsh 配套环境验收结果、代理软件与订阅更新结果、Docker 是否就绪、Magpie 运行方式、两个默认模型 ID、两次调用结果、仍需用户处理的事项。报告不包含 key、token、备份口令或带 key 的 Web URL。
+### 10.2 Agent 最终交接报告模板
 
-## 9. 更新与回退
+完成全部步骤后，Agent 向机主输出一份简明脱敏报告，只包含：
 
-同一 nvm Node 版本下，更新两个 CLI：
+- 系统、架构与设备定位（macOS 工作站 / Linux 服务器）
+- `mise ls` 摘要与核心工具路径（确认 `claude`/`codex` 来源唯一且无 `bootstrap-node` 残留）
+- 配置改动列表与仓库外备份路径
+- 代理模式、订阅状态与后台服务代理继承情况
+- Zsh、终端字体与持久化底座状态（Linux `Linger=yes` 或 macOS `launchd` / Keychain）
+- Docker（及可选 Go）状态
+- Magpie 运行方式、两个默认模型 ID 与双 CLI 冒烟测试结果
+- 仍需机主人工处理的待办项（如浏览器登录、订阅导入、公钥登记）
+
+### 10.3 日常统一升级与回退
+
+采用 4 层收口后，日常维护只需记住下面 4 条命令：
 
 ```bash
-npm install -g @openai/codex@latest @anthropic-ai/claude-code@latest
+# 1. 统一升级运行时与跨平台 CLI（node、pnpm、python、uv、fzf、zoxide、rg、jq、gh、codex）
+mise self-update && mise up
+
+# 2. 检查原生版 Claude Code 状态（原生版自动更新；Homebrew 版改用 brew upgrade --cask claude-code）
+claude doctor
+
+# 3. 升级 Magpie 网关
 magpie update
+
+# 4. 升级 OS 底座与 Oh My Zsh
+# macOS: brew update && brew upgrade
+# Ubuntu/Debian: sudo apt-get update && sudo apt-get upgrade -y
+# Fedora: sudo dnf upgrade -y
+omz update
 ```
 
-更新后重做第 8 节的关键验收。需要固定版本时用 `包名@明确版本`，先记录上一个可用版本。
+需要锁定某工具版本时，把 `~/.config/mise/config.toml` 中对应的 `"latest"` 改为明确版本号再执行 `mise install`。
 
-撤销某个 agent 的 Magpie 接入：
+撤销某个 Agent 的 Magpie 接入：
 
 ```bash
 magpie codex default
 magpie claude default
 ```
 
-先验证 agent 已恢复原有配置，再决定是否停用 `magpie daemon stop`。需要从备份恢复时只恢复本次修改的配置字段，不用旧备份覆盖后来新增的设置，不删除 Docker volume、SSH 密钥或用户项目。
+确认 Agent 恢复后再决定是否 `magpie daemon stop`。从第 1 节备份恢复时只还原对应字段，不覆盖后来新增的设置，也不删除 Docker volume、SSH 密钥或项目目录。
 
-安装命令于 2026-11-13 核对；在新设备执行时以各软件当前官方文档、实际帮助和系统支持范围为准。
+安装命令与配置清单于 2026-12-03 核对；在新设备执行时以各软件当前官方文档与实际帮助为准。

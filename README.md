@@ -7,7 +7,7 @@
 ## 内容导航
 
 - `travel/`：城市景点、餐厅、路线和旅行贴士。
-- `launch/`：默认面向 Linux / macOS，入口为 [新设备环境配置](launch/Environment.md)，覆盖基础工具、[代理软件与订阅](launch/Proxy.md)、Codex、Claude Code 与 Magpie。
+- `launch/`：默认面向 Linux / macOS，分两步入口：先按 [新机冷启动](launch/Bootstrap.md) 在纯净电脑上拉起引导 Agent（支持无代理镜像、API Key 直连、代理环境变量与 Persona Link 远程接管），再把 [持久化环境配置（Agent 手册）](launch/Environment.md) 交给 Agent 按 4 层架构 + `launch/config/mise.toml` 完成 [代理配置](launch/Proxy.md)、[Zsh 环境](launch/Zsh.md)、持久化底座与 Magpie 接入。
 - `launch/windows/`：[Windows 专区](launch/windows/index.md)，集中保存 Windows 基础环境与 PotPlayer 等软件配置。
 - `daily/`：营养与日常生活笔记。
 - `麻将/`：麻将牌效率理论和实战策略。

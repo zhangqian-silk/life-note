@@ -20,8 +20,8 @@ features:
     link: /travel/青岛
   - icon: 🛠️
     title: 开发环境
-    details: 面向 agent 的 Linux / macOS 新设备配置，以及独立的 Windows 专区。
-    link: /launch/Environment
+    details: 纯净新机 3 分钟冷启动（支持无代理 / Persona 远程接管）+ 面向 Agent 与机主的持久化配置手册。
+    link: /launch/Bootstrap
   - icon: 🌿
     title: 日常生活
     details: 营养、健康与值得长期保存的生活经验。
@@ -35,9 +35,9 @@ features:
 <div class="home-intro">
   <h2>精选内容</h2>
   <div class="quick-link-grid">
-    <a class="quick-link-card" href="./launch/Environment.html">
-      <strong>新设备开发环境配置</strong>
-      <span>Linux / macOS 基础工具、Codex、Claude Code 与 Magpie 接入</span>
+    <a class="quick-link-card" href="./launch/Bootstrap.html">
+      <strong>新机冷启动与持久化配置</strong>
+      <span>纯净电脑免代理拉起 Agent / 接入 Persona，再由 Agent 完成全套配置</span>
     </a>
     <a class="quick-link-card" href="./travel/山西（上）.html">
       <strong>山西旅行攻略</strong>

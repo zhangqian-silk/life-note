@@ -17,6 +17,7 @@ const navigationTargets = [
   'travel/万宁.md',
   'travel/义乌&横店.md',
   'travel/长江.md',
+  'launch/Bootstrap.md',
   'launch/Environment.md',
   'launch/Proxy.md',
   'launch/Zsh.md',
