@@ -27,7 +27,7 @@ export default defineConfig({
     nav: [
       { text: '首页', link: '/' },
       { text: '旅行攻略', link: '/travel/青岛' },
-      { text: '开发环境', link: '/launch/Environment' },
+      { text: '开发环境', link: '/launch/Bootstrap' },
       { text: '日常生活', link: '/daily/营养元素' },
       { text: '麻将牌效', link: '/麻将/牌效/牌效率' },
       { text: '实用网站', link: '/web' }
@@ -53,9 +53,10 @@ export default defineConfig({
         {
           text: 'Linux / macOS',
           items: [
-            { text: '新设备环境配置（面向 agent）', link: '/launch/Environment' },
-            { text: 'Zsh 配套环境', link: '/launch/Zsh' },
-            { text: '代理软件与订阅配置', link: '/launch/Proxy' }
+            { text: '新机冷启动（人工直接复制）', link: '/launch/Bootstrap' },
+            { text: '持久化环境配置（Agent 手册）', link: '/launch/Environment' },
+            { text: '代理软件与订阅配置', link: '/launch/Proxy' },
+            { text: 'Zsh 配套环境', link: '/launch/Zsh' }
           ]
         },
         {
