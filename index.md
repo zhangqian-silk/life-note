@@ -37,7 +37,7 @@ features:
   <div class="quick-link-grid">
     <a class="quick-link-card" href="./launch/Environment.html">
       <strong>新设备开发环境配置</strong>
-      <span>纯净电脑免代理冷启动 Agent、Mac / Linux 持久化与 Magpie 接入</span>
+      <span>纯净新机冷启动、`mise` 统一工具链、原生二进制 CLI 与 Mac / Linux 持久化</span>
     </a>
     <a class="quick-link-card" href="./travel/山西（上）.html">
       <strong>山西旅行攻略</strong>

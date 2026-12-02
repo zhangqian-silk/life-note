@@ -1,12 +1,12 @@
 # Zsh 环境配置（Linux / macOS）
 
-> 目标：在 Linux / macOS 上完成 Zsh、Oh My Zsh、Powerlevel10k、常用插件、fzf、zoxide、Nerd Font，以及 nvm、Node.js LTS、npm 和 pnpm 的完整配置。
+> 目标：在 Linux / macOS 上完成 Zsh、Oh My Zsh、Powerlevel10k、常用插件、`mise`（统一托管 `fzf`、`zoxide`、Node、Python、`uv` 等）与 Nerd Font 的完整配置。
 
-按 [新设备开发环境配置](./Environment.md) 执行时，先完成其第 1–4 节，再执行本篇第 1–13 节。验收完成后，返回该文档第 6 节在 nvm 下正式安装 Codex 和 Claude Code。
+按 [新设备开发环境配置](./Environment.md) 执行时，先完成其第 1–5.1 节（含 `mise` 与 `launch/config/mise.toml` 安装），再执行本篇第 1–11 节。验收完成后，返回该文档第 6 节安装原生版 Claude Code 并清理冷启动残留。
 
-已有 nvm、Node.js、Shell 配置块时直接复用；示例中的完整 `.zshrc` 只作为合并参考，不覆盖基础配置、代理、凭据入口或其他工具的初始化。Git clone 目标目录已存在时先检查其远端和状态，不重复 clone。
+已有 Shell 配置块或旧 `nvm` 环境时可按需兼容保留；示例中的 `.zshrc` 只作为合并参考，不覆盖已有代理、凭据入口或其他工具的初始化。Git clone 目标目录已存在时先检查其远端和状态，不重复 clone。
 
-> 网络说明：本篇的 Oh My Zsh、Powerlevel10k、插件、fzf、zoxide 与 nvm 安装脚本位于 GitHub。若当前设备尚未打通代理，优先先完成 [代理软件与订阅配置](./Proxy.md)；如确实处于无代理环境，Node 下载可通过 `NVM_NODEJS_ORG_MIRROR="https://npmmirror.com/mirrors/node"` 走国内镜像。
+> 网络说明：本篇的 Oh My Zsh、Powerlevel10k 与插件仓库位于 GitHub，建议先完成 [代理软件与订阅配置](./Proxy.md) 再执行。
 
 ## 最终目录结构
 
@@ -21,12 +21,14 @@
 │           └── zsh-completions/
 ├── .local/
 │   ├── bin/
-│   │   ├── fzf -> ~/.local/opt/fzf/bin/fzf
-│   │   └── zoxide
-│   ├── opt/fzf/
-│   └── share/zsh/fzf/
-├── .nvm/
-│   └── current -> versions/node/vxx
+│   │   ├── mise
+│   │   └── claude
+│   └── share/mise/
+│       ├── installs/
+│       └── shims/
+├── .config/
+│   ├── mise/config.toml
+│   └── life-note/proxy.env
 ├── .zshenv
 ├── .zshrc
 └── .p10k.zsh
@@ -39,8 +41,8 @@
 Debian / Ubuntu：
 
 ```shell
-sudo apt update
-sudo apt install -y git curl wget zsh
+sudo apt-get update
+sudo apt-get install -y git curl wget zsh
 ```
 
 Fedora / RHEL：
@@ -55,10 +57,10 @@ Arch Linux：
 sudo pacman -S --noconfirm git curl wget zsh
 ```
 
-macOS 使用系统自带的 `/bin/zsh`。完成 Homebrew 安装后补充本篇工具依赖：
+macOS 使用系统自带的 `/bin/zsh`。完成 Homebrew 安装后补充本篇依赖：
 
 ```shell
-brew install git wget python
+brew install git wget
 ```
 
 确认 zsh：
@@ -109,11 +111,7 @@ RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
 ```
 
-安装目录：
-
-```text
-~/.oh-my-zsh
-```
+安装目录：`~/.oh-my-zsh`。
 
 ## 4. 安装 Powerlevel10k
 
@@ -122,11 +120,7 @@ git clone --depth=1 https://github.com/romkatv/powerlevel10k.git \
   "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/themes/powerlevel10k"
 ```
 
-主题名称：
-
-```shell
-powerlevel10k/powerlevel10k
-```
+主题名称：`powerlevel10k/powerlevel10k`。
 
 ## 5. 安装 zsh 插件
 
@@ -153,87 +147,38 @@ plugins=(
 )
 ```
 
-## 6. 安装 fzf
+## 6. 确认 `mise` 托管工具（替代手装 `nvm`、`fzf`、`zoxide`）
 
-将 fzf upstream 仓库放在 `~/.local/opt/fzf`，命令入口放在 `~/.local/bin/fzf`：
+如果按 [Environment.md 第 5.1 节](./Environment.md#_5-1-安装-mise-并应用统一清单) 完成了 `mise install`，那么 `fzf`、`zoxide`、`node`、`pnpm`、`python`、`uv`、`ripgrep`、`jq`、`gh` 与 `codex` 已全部就绪，无需再单独 `git clone` fzf、跑 `zoxide` 安装脚本或配置 `nvm` 懒加载。
 
-```shell
-mkdir -p "$HOME/.local/opt" "$HOME/.local/bin" "$HOME/.local/share/zsh/fzf"
-
-git clone --depth 1 https://github.com/junegunn/fzf.git "$HOME/.local/opt/fzf"
-ln -sfn "$HOME/.local/opt/fzf/bin/fzf" "$HOME/.local/bin/fzf"
-```
-
-复制 zsh 加载脚本到本地维护目录：
-
-```shell
-cp "$HOME/.local/opt/fzf/shell/completion.zsh" "$HOME/.local/share/zsh/fzf/completion.zsh"
-cp "$HOME/.local/opt/fzf/shell/key-bindings.zsh" "$HOME/.local/share/zsh/fzf/key-bindings.zsh"
-```
-
-使用 fzf 仓库提供的安装器下载当前平台的可执行文件，不让安装器重写 Shell 配置：
-
-```shell
-"$HOME/.local/opt/fzf/install" --bin
-```
-
-若旧环境里的 fzf Shell 脚本需要兼容修复，先核对当前 upstream 版本；不要把 Linux 的 `sed -i` 参数直接用于 macOS。
-
-确认：
-
-```shell
-"$HOME/.local/bin/fzf" --version
-```
-
-## 7. 安装 zoxide
-
-```shell
-curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh
-```
-
-确认：
-
-```shell
-"$HOME/.local/bin/zoxide" --version
-```
-
-## 8. 安装 nvm、Node.js、npm 和 pnpm
-
-按 [nvm 官方安装说明](https://github.com/nvm-sh/nvm#installing-and-updating) 在当前 Shell 加载 nvm，并安装 Node.js LTS。`NVM_SYMLINK_CURRENT` 让后面的 Zsh PATH 始终指向当前使用的 Node 版本；无代理或国内网络建议先启用 `NVM_NODEJS_ORG_MIRROR`：
+如果单独执行本篇、尚未安装 `mise`，运行：
 
 ```bash
-export NVM_DIR="$HOME/.nvm"
-export NVM_SYMLINK_CURRENT=true
-# 无代理或国内网络时取消注释以走镜像：
-# export NVM_NODEJS_ORG_MIRROR="https://npmmirror.com/mirrors/node"
-if [ ! -s "$NVM_DIR/nvm.sh" ]; then
-  curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh \
-    | PROFILE=/dev/null bash
+if ! command -v mise >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/mise" ]; then
+  curl -fsSL https://mise.run | sh
 fi
-. "$NVM_DIR/nvm.sh"
-nvm install --lts
-nvm alias default 'lts/*'
-nvm use default
-npm install -g pnpm
+export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
+mkdir -p "$HOME/.config/mise"
+[ -e "$HOME/.config/mise/config.toml" ] || cp launch/config/mise.toml "$HOME/.config/mise/config.toml"
+mise install
 ```
 
-> 无代理安装 `pnpm` 时可追加 `--registry=https://registry.npmmirror.com`。
-
-npm 随 Node 一起安装，全局包放在 nvm 管理的用户目录中。后续通过 npm 安装 Codex 和 Claude Code 时，继续使用这套 Node/npm。
+验证关键 Shell 配套工具已就绪：
 
 ```bash
-ls -ld "$NVM_DIR/current"
-node --version
-npm --version
-pnpm --version
-npm config get prefix
+mise exec -- fzf --version
+mise exec -- zoxide --version
+mise exec -- node -v
+mise exec -- pnpm -v
 ```
 
-## 9. 迁移已有 Shell 配置
+> 兼容说明：如果是在**已有 `nvm` 的旧设备**上只迁移 Zsh 界面，不需要强制卸载旧 `nvm`；保留原有 `nvm` 初始化块或按需切到 `mise` 均可（`mise` 原生兼容 `.nvmrc` 和 `.python-version`）。
 
-写入新的 `.zshrc` 之前，必须先检查原有 shell 配置，把本机已有的环境变量、代理、别名、函数和路径配置迁移过去。
+## 7. 迁移已有 Shell 配置
 
-先归档当前配置。下面的归档块在 Bash 中执行，避免 Zsh 对空 glob 报错；归档可能包含私有环境变量，只保存在本机，不粘贴到报告或提交到仓库：
+写入新的 `.zshrc` 之前，先检查原有 shell 配置，把本机已有的环境变量、代理、别名、函数和路径迁移过去。
+
+下面的归档块在 Bash 中执行，避免 Zsh 对空 glob 报错；归档可能包含私有环境变量，只保存在本机，不粘贴到报告或提交到仓库：
 
 ```shell
 umask 077
@@ -264,30 +209,47 @@ done
 
 ```shell
 grep -nEi \
-  'http_proxy|https_proxy|all_proxy|no_proxy|proxy|export PATH|PATH=|alias |function |NVM_DIR|PNPM_HOME|CONDA|JAVA_HOME|GOPATH|GOROOT|PYENV|RUSTUP|EDITOR|LANG|LC_|SSH_AUTH_SOCK|GPG_TTY' \
+  'http_proxy|https_proxy|all_proxy|no_proxy|proxy|export PATH|PATH=|alias |function |MISE|NVM_DIR|PNPM_HOME|CONDA|JAVA_HOME|GOPATH|GOROOT|PYENV|RUSTUP|EDITOR|LANG|LC_|SSH_AUTH_SOCK|GPG_TTY' \
   "$HOME/.config/shell-migration/before-zsh.txt"
 ```
 
 迁移规则：
 
-- `http_proxy`、`https_proxy`、`all_proxy`、`no_proxy` 等网络代理，放到 `.zshrc` 的 `Local environment` 区域。
-- 原有 `PATH` 追加项，合并进 zsh 的 `path=(...)` 数组，避免重复拼接字符串。
-- 原有 `alias` 和函数，放到 oh-my-zsh 加载之后。
-- 原有语言环境变量，如 `JAVA_HOME`、`GOPATH`、`GOROOT`、`RUSTUP_HOME`、`PYENV_ROOT`，按原值迁移。
-- 原有 `EDITOR`、`LANG`、`LC_*`、`SSH_AUTH_SOCK`、`GPG_TTY` 等通用变量，确认仍需要后迁移。
-- nvm、pnpm、conda 等工具如果已经在新 `.zshrc` 中统一配置，不要重复 source。
+- `http_proxy`、`https_proxy`、`all_proxy`、`no_proxy` 等网络代理优先通过 `~/.config/life-note/proxy.env` 加载，其他机器特有设置放到 `.zshrc` 的 `Local environment` 区域。
+- 原有 `PATH` 追加项合并进 zsh 的 `path=(...)` 数组，避免重复拼接字符串。
+- 原有 `alias` 和函数放到 oh-my-zsh 加载之后。
+- 原有语言环境变量（如 `JAVA_HOME`、`RUSTUP_HOME`、`GOPATH`）按原值迁移；已交由 `mise` 管理的工具不要再重复初始化旧管理器。
 
-示例：如果原来的 bash 中有代理配置：
+## 8. 写入 `.zshenv` 与 `.zshrc`
+
+### 8.1 写入轻量 `.zshenv`（保障非交互 Shell 的 PATH）
+
+让 `ssh host 'command'` 或后台脚本等非交互 Zsh 也能直接找到 `~/.local/bin`（`mise`、`claude`、`magpie`、`mihomo`）以及 `mise` shims（`node`、`python`、`uv`、`codex`、`gh` 等），不加载任何耗时主题或插件：
 
 ```shell
-export http_proxy="http://127.0.0.1:7890"
-export https_proxy="http://127.0.0.1:7890"
-export no_proxy="localhost,127.0.0.1,.example.com,10.0.0.0/8"
+touch "$HOME/.zshenv"
+if ! grep -q '# >>> life-note path >>>' "$HOME/.zshenv"; then
+cat >> "$HOME/.zshenv" <<'EOF_ZSHENV'
+
+# >>> life-note path >>>
+export PNPM_HOME="$HOME/.local/share/pnpm"
+typeset -U path
+path=(
+  "$HOME/.local/bin"
+  "$HOME/.local/share/mise/shims"
+  "$PNPM_HOME"
+  "/opt/homebrew/bin"
+  "/usr/local/bin"
+  "$HOME/bin"
+  $path
+)
+export PATH
+# <<< life-note path <<<
+EOF_ZSHENV
+fi
 ```
 
-新的 `.zshrc` 里也要保留到 `Local environment` 区域。
-
-## 10. 写入 `.zshrc`
+### 8.2 备份并写入 `.zshrc`
 
 写入前先备份：
 
@@ -295,7 +257,7 @@ export no_proxy="localhost,127.0.0.1,.example.com,10.0.0.0/8"
 cp -a "$HOME/.zshrc" "$HOME/.zshrc.bak.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
 ```
 
-写入 `~/.zshrc`：
+写入 `~/.zshrc`（若已有自定义片段请合并而不是整文件覆盖）：
 
 ```shell
 # Powerlevel10k instant prompt is disabled for stable rendering in remote terminals.
@@ -310,13 +272,10 @@ fi
 # ----- Paths -----
 export CONDA_AUTO_ACTIVATE_BASE=false
 export PNPM_HOME="$HOME/.local/share/pnpm"
-export NVM_DIR="$HOME/.nvm"
-export NVM_SYMLINK_CURRENT=true
 
 path=(
   "$HOME/.local/bin"
   "$PNPM_HOME"
-  "$NVM_DIR/current/bin"
   "/usr/local/bin"
   "$HOME/bin"
   $path
@@ -332,6 +291,7 @@ else
   ZSH_THEME=""
 fi
 ZSH_DISABLE_COMPFIX="true"
+zstyle ':omz:update' mode disabled
 
 if [[ -d "$ZSH/custom/plugins/zsh-completions/src" ]]; then
   fpath=("$ZSH/custom/plugins/zsh-completions/src" $fpath)
@@ -364,21 +324,16 @@ plugins=(
 source "$ZSH/oh-my-zsh.sh"
 bindkey '^I' expand-or-complete
 
-# ----- fzf -----
-export FZF_BASE="$HOME/.local/opt/fzf"
-if [[ -d "$FZF_BASE" ]]; then
-  path=("$FZF_BASE/bin" $path)
-  typeset -U path
-  [[ -o interactive && -t 0 && -t 1 && -r "$HOME/.local/share/zsh/fzf/completion.zsh" ]] && source "$HOME/.local/share/zsh/fzf/completion.zsh"
-  [[ -o interactive && -t 0 && -t 1 && -r "$HOME/.local/share/zsh/fzf/key-bindings.zsh" ]] && source "$HOME/.local/share/zsh/fzf/key-bindings.zsh"
+# ----- mise (unified runtime & CLI manager) -----
+if command -v mise &>/dev/null; then
+  eval "$(mise activate zsh)"
 fi
 
-# ----- nvm -----
-nvm() {
-  unset -f nvm
-  [[ -s "$NVM_DIR/nvm.sh" ]] && source "$NVM_DIR/nvm.sh"
-  nvm "$@"
-}
+# ----- fzf (native zsh integration, fzf >= 0.48) -----
+if [[ -o interactive && -t 0 && -t 1 ]] && command -v fzf &>/dev/null; then
+  export FZF_DEFAULT_OPTS='--height 40% --layout=reverse --border'
+  source <(fzf --zsh)
+fi
 
 # ----- Powerlevel10k -----
 [[ -o interactive && ( -t 0 || -t 1 ) && -r "$HOME/.p10k.zsh" ]] && source "$HOME/.p10k.zsh"
@@ -387,46 +342,18 @@ nvm() {
 [[ -r "$HOME/.config/life-note/proxy.env" ]] && source "$HOME/.config/life-note/proxy.env"
 # Put host-specific settings from ~/.bashrc, ~/.bash_profile, ~/.profile and
 # /etc/profile.d/*.sh here. Keep values consistent with the previous shell.
-#
-# Proxy example:
-# export http_proxy="http://127.0.0.1:7890"
-# export https_proxy="http://127.0.0.1:7890"
-# export no_proxy="localhost,127.0.0.1,.example.com,10.0.0.0/8"
+
+# Useful aliases
+alias ll='ls -alF'
+alias la='ls -A'
+alias l='ls -CF'
+alias grep='grep --color=auto'
 
 # Keep zoxide last so its shell hook stays registered after all framework setup.
 command -v zoxide &>/dev/null && eval "$(zoxide init zsh)"
 ```
 
-交互终端读取 `.zshrc`。为了让通过 `ssh host 'command'` 或后台脚本调用的非交互 Zsh 也能找到 `~/.local/bin`、`pnpm` 和 `nvm` 默认 Node，幂等补充轻量 `~/.zshenv`（只维护基础 PATH，不加载耗时的交互插件与主题）：
-
-```shell
-touch "$HOME/.zshenv"
-if ! grep -q '# >>> life-note path >>>' "$HOME/.zshenv"; then
-cat >> "$HOME/.zshenv" <<'EOF_ZSHENV'
-
-# >>> life-note path >>>
-export PNPM_HOME="$HOME/.local/share/pnpm"
-export NVM_DIR="$HOME/.nvm"
-export NVM_SYMLINK_CURRENT=true
-typeset -U path
-path=(
-  "$HOME/.local/bin"
-  "$PNPM_HOME"
-  "$NVM_DIR/current/bin"
-  "/opt/homebrew/bin"
-  "/usr/local/bin"
-  "$HOME/bin"
-  $path
-)
-export PATH
-# <<< life-note path <<<
-EOF_ZSHENV
-fi
-```
-
-systemd / launchd 服务仍建议显式配置环境变量或使用绝对路径；nvm 的交互加载代码统一维护在本篇的 `.zshrc` 中。
-
-## 11. 写入 `.p10k.zsh`
+## 9. 写入 `.p10k.zsh`
 
 写入前先备份：
 
@@ -434,7 +361,7 @@ systemd / launchd 服务仍建议显式配置环境变量或使用绝对路径�
 cp -a "$HOME/.p10k.zsh" "$HOME/.p10k.zsh.bak.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
 ```
 
-以下命令从本仓库根目录运行，备份后写入配套的 Powerlevel10k 配置：
+以下命令从本仓库根目录运行，写入配套的 Powerlevel10k 配置：
 
 ```shell
 cat launch/config/p10k.zsh.part-* > "$HOME/.p10k.zsh"
@@ -464,7 +391,7 @@ conflicted #B66A86
 
 `root@host` 使用 `#101523` 背景和 `#E4D29A` 文字，避免默认 root 红色模块过于显眼。
 
-## 12. 安装 Nerd Font
+## 10. 安装 Nerd Font
 
 Powerlevel10k 配套使用 `MesloLGS NF`。字体安装在显示终端的设备上；通过 SSH 使用服务器时，在发起 SSH 的本机终端设置字体。
 
@@ -500,18 +427,17 @@ VS Code 终端字体：
 }
 ```
 
-## 13. 验证
+## 11. 验证
 
-先检查配置语法、配套工具和 Node 环境：
+先检查配置语法、`mise` 激活与非交互 PATH：
 
 ```shell
+zsh -n "$HOME/.zshenv"
 zsh -n "$HOME/.zshrc"
 zsh -n "$HOME/.p10k.zsh"
 
-zsh -ic 'echo ok'
-zsh -ic 'command -v fzf; fzf --version'
-zsh -ic 'command -v zoxide; zoxide --version'
-zsh -ic 'command -v node; node -v; npm -v; pnpm -v'
+zsh -c 'command -v mise; command -v node; command -v fzf; command -v zoxide'
+zsh -ic 'echo ok; mise --version; fzf --version; zoxide --version; node -v; pnpm -v'
 test -r "$HOME/.p10k.zsh"
 ```
 
@@ -536,25 +462,21 @@ powerlevel10k/powerlevel10k
 p10k: function
 ```
 
-插件列表应包含第 5 节配置的插件。在终端中确认提示符配色、Git 状态和字体图标显示正常，自动建议、Tab 补全、语法高亮及 fzf 历史搜索可用，`z` 命令可跳转已访问的目录。
+插件列表应包含第 5 节配置的插件。在终端中确认提示符配色、Git 状态和字体图标显示正常，自动建议、Tab 补全、语法高亮及 fzf 历史搜索（`Ctrl-R`）可用，`z` 命令可跳转已访问的目录。
 
-## 14. 更新
+## 12. 更新
 
-oh-my-zsh：
+`fzf`、`zoxide`、Node、pnpm、Python 等工具全部统一由 `mise` 升级：
+
+```shell
+mise self-update && mise up
+```
+
+oh-my-zsh、Powerlevel10k 与 Zsh 插件更新：
 
 ```shell
 omz update
-```
-
-Powerlevel10k：
-
-```shell
 git -C "$HOME/.oh-my-zsh/custom/themes/powerlevel10k" pull --ff-only
-```
-
-插件：
-
-```shell
 for dir in \
   "$HOME/.oh-my-zsh/custom/plugins/zsh-autosuggestions" \
   "$HOME/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting" \
@@ -562,23 +484,4 @@ for dir in \
 do
   git -C "$dir" pull --ff-only
 done
-```
-
-fzf：
-
-```shell
-git -C "$HOME/.local/opt/fzf" pull --ff-only
-"$HOME/.local/opt/fzf/install" --bin
-cp "$HOME/.local/opt/fzf/shell/completion.zsh" "$HOME/.local/share/zsh/fzf/completion.zsh"
-cp "$HOME/.local/opt/fzf/shell/key-bindings.zsh" "$HOME/.local/share/zsh/fzf/key-bindings.zsh"
-```
-
-nvm、Node.js、pnpm：
-
-```shell
-nvm install --lts
-nvm alias default 'lts/*'
-export NVM_SYMLINK_CURRENT=true
-nvm use default
-npm install -g pnpm
 ```

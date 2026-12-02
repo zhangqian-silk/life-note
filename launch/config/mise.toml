@@ -1,0 +1,26 @@
+# Global cross-platform toolchain manifest managed by mise (macOS & Linux)
+# Copy or merge into ~/.config/mise/config.toml, then run: mise install
+# Routine upgrades: mise up
+
+[settings]
+idiomatic_version_file_enable_tools = ["node", "python", "go"]
+
+[tools]
+# Language runtimes & package managers
+node = "24"
+pnpm = "latest"
+python = "3.12"
+uv = "latest"
+
+# Cross-platform developer CLIs
+fzf = "latest"
+zoxide = "latest"
+ripgrep = "latest"
+jq = "latest"
+gh = "latest"
+
+# AI coding CLI (resolves to native binary via aqua:openai/codex, no npm needed)
+codex = "latest"
+
+# Optional runtimes (uncomment when needed on this machine)
+# go = "latest"
