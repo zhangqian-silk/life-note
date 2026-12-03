@@ -14,7 +14,7 @@
 ## 内容导航
 
 - `travel/`：城市景点、餐厅、路线和旅行贴士。
-- `launch/`：默认面向 Linux / macOS，分两步入口：先按 [新机冷启动](launch/Bootstrap.md) 完成 5 秒外网探测并拉起引导 Agent 或接入 Persona Link，再按 [持久化环境配置（架构与执行手册）](launch/Environment.md) 默认走平台原生渠道（macOS Homebrew `launch/config/Brewfile` / Linux 官方源 + 上游安装器）完成 [按需代理](launch/Proxy.md)、[Zsh 环境](launch/Zsh.md)、持久化底座、Magpie 接入与四维验收；日常可用内置零依赖脚本 `launch/tools/envctl.py` 做本地观测、看板预览与官方渠道安装/升级。
+- `launch/`：跨平台开发环境配置体系，包含 [新机冷启动](launch/Bootstrap.md)、[持久化环境配置（三端统一）](launch/Environment.md)（由零依赖跨平台脚本 `launch/tools/envctl.py` 与声明式清单 `launch/config/tools.json` 统一驱动 macOS / Linux / Windows 观测、看板与官方渠道安装/升级），以及 [AI CLI 与 Magpie 网关](launch/AI-CLI.md)、[Zsh 与终端外观](launch/Zsh.md)、[按需代理](launch/Proxy.md) 专项分册。
 - `launch/windows/`：[Windows 专区](launch/windows/index.md)，集中保存 Windows 基础环境与 PotPlayer 等软件配置。
 - `daily/`：营养与日常生活笔记。
 - `games/`：游戏娱乐笔记，包含日麻牌效三篇体系指南（`games/mahjong/`）以及 Steam 市场工具（`games/steam.md`）。

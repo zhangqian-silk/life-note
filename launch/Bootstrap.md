@@ -10,7 +10,7 @@
 
 1. **先帮用户明确三件事（开跑前对齐）**：
    - **装什么与选哪条路线**：确认新机系统（macOS 工作站 / Linux 服务器）、设备显示名，以及独立可选开关（Git/SSH、`gh` 登录、Docker、Go、Magpie）。默认直接走平台原生渠道（macOS 走 Homebrew + 官方安装器，默认含 **iTerm2**、**VS Code 设为默认文本编辑器**、**Git LFS** 与 **Xcodes**；Linux 走系统源 + 官方安装器，默认含 **Git LFS**），仅在用户明确提出需要项目级多版本管理时才启用附录中的 `mise`。
-   - **以后由谁更新**：遵循单来源原则（详见 [Environment.md 第 2 节](./Environment.md#_2-完整工具清单与更新责任)），冷启动若装了官方原生版 `claude` / `codex` 则后续直接复用。
+   - **以后由谁更新**：遵循单来源原则（详见 [Environment.md 第 2 节](./Environment.md#_2-全平台工具清单与更新责任)），冷启动若装了官方原生版 `claude` / `codex` 则后续直接复用。
    - **哪些步骤需要本人操作**：提前告知 `sudo`、系统弹窗、浏览器登录、SSH 口令或凭据输入节点。
 2. **直接给出当前 Hub 配对命令与极简引导步骤**：
    - **获取配对命令**（二选一）：
@@ -23,7 +23,7 @@
 3. **新机上线后远程操控初始化**：
    - 用户确认配对完成后，调用 `machines_list` 验证新设备在线。
    - 若现有在线设备已有 `life-note` 仓库或非敏感配置模板（`launch/config/Brewfile`、`launch/config/iterm2-profile.json`、`launch/config/p10k.zsh.part-*`），优先用 `file_transfer` 同步到新机（SHA-256 校验，绝不传私钥/凭据）。
-   - 调用 `task_plan(machine=<新设备>)` 派发初始化任务，严格按 [新设备持久化配置（架构与执行手册）](./Environment.md) 分阶段推进、在人工断点暂停提示，最后按四维验收标准输出脱敏交接报告。
+   - 调用 `task_plan(machine=<新设备>)` 派发初始化任务，严格按 [新设备持久化配置（三端统一操作手册）](./Environment.md) 运行 `envctl.py` 统一流程、在人工断点暂停提示，最后按四维验收标准输出脱敏交接报告。
 
 ---
 
@@ -167,7 +167,7 @@ npm install -g --registry="$NPM_BOOTSTRAP_REGISTRY" @openai/codex@latest
 codex --version
 ```
 
-> `~/.local/bootstrap-node` 仅作冷启动兜底；后续在 [Environment.md 第 8.3 节](./Environment.md#_8-3-确认单来源并清理冷启动临时-node) 切换为正式渠道后会被清理，避免 PATH 中出现多份冲突副本。
+> `~/.local/bootstrap-node` 仅作冷启动兜底；后续在 [AI-CLI.md 第 2.3 节](./AI-CLI.md#_2-3-确认单来源并清理-local-bootstrap-node) 切换为正式渠道后会被清理，避免 PATH 中出现多份冲突副本。
 
 ---
 
@@ -283,7 +283,7 @@ macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<p
 ```text
 请作为新设备初始化 Agent，完整阅读以下文档并按 launch/Environment.md 完成本机持久化环境配置：
 - 主手册：https://zhangqian-silk.github.io/life-note/launch/Environment.html
-  （配套分册：launch/Proxy.md、launch/Zsh.md、launch/config/Brewfile；若本机已 clone life-note 仓库则直接读本地文件）
+  （配套分册：launch/AI-CLI.md、launch/Zsh.md、launch/Proxy.md、launch/config/tools.json；若本机已 clone life-note 仓库则直接读本地文件并优先使用 launch/tools/envctl.py）
 
 我的本次配置参数：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
@@ -299,4 +299,4 @@ macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<p
 
 ---
 
-冷启动完成后，完整工具清单、安装渠道与四维验收见下一页：[新设备持久化配置（架构与执行手册）](./Environment.md)。
+冷启动完成后，全平台工具清单、`envctl.py` 统一安装流与四维验收见下一页：[新设备持久化配置（三端统一操作手册）](./Environment.md)。

@@ -4,7 +4,7 @@
 
 本篇的 Zsh 主题、插件与字体配置**与运行时（Node / Python / Go）的安装方式完全解耦**：
 
-- 按 [Environment.md](./Environment.md) 执行时，先完成其第 5–7.2 节（底座与运行时安装），再执行本篇第 1–11 节；验收通过后返回主手册第 8 节完成 AI CLI 单来源收口。
+- 按 [Environment.md](./Environment.md) 执行时，先运行 `envctl.py` 完成底座与运行时安装，再执行本篇第 1–11 节；验收通过后按 [AI-CLI.md](./AI-CLI.md) 完成 AI CLI 单来源收口与真实请求冒烟。
 - 第 8 节默认按平台原生渠道（macOS Homebrew / Linux 官方渠道）配置 PATH；仅当你按 [Environment.md 附录 A](./Environment.md#附录-a-可选多版本管理方案-mise) 启用了 `mise` 时，再参考第 8.3 节微调 PATH。
 - 已有 Shell 配置块或 `nvm`/`pyenv`/`conda` 时按需兼容保留，不整文件覆盖；Git 克隆目标目录已存在时先检查远端与状态，不重复 clone。
 
@@ -475,4 +475,4 @@ do
 done
 ```
 
-`fzf`、`zoxide` 及语言运行时按本机平台渠道更新（参见 [Environment.md 第 11.3 节](./Environment.md#_11-3-日常升级与回退)）：macOS 用 `brew update && brew upgrade`；Linux 用官方 `~/.fzf` 拉取、`zoxide` 官方脚本与系统包管理器（若按附录 A 启用了 `mise`，改用 `mise self-update && mise up`）。
+`fzf`、`zoxide` 及语言运行时按本机平台渠道更新（推荐统一运行 `python3 launch/tools/envctl.py upgrade`，参见 [Environment.md 第 5.3 节](./Environment.md#_5-3-日常升级与回退)）：macOS 用 `brew update && brew upgrade`；Linux 用官方 `~/.fzf` 拉取、`zoxide` 官方脚本与系统包管理器（若按附录 A 启用了 `mise`，改用 `mise self-update && mise up`）。
