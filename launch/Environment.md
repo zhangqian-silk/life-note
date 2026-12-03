@@ -2,78 +2,79 @@
 
 > **还没把新机连上 Persona 或还没跑起引导 Agent？** 请先看 [新机冷启动（人工直接复制执行）](./Bootstrap.md)——里面包含 Persona 助手总控接管协议，以及纯净系统 3 分钟冷启动命令。Windows 原生环境见 [Windows 专区](./windows/index.md)。
 
-本手册同时面向**审阅与决策的机主本人**和**执行初始化的 Agent / 自动化脚本**。在动手之前，先明确三件事：
+本手册同时面向**审阅与决策的机主本人**和**执行初始化的 Agent / 自动化脚本**。在开跑前，先明确三件事：
 
-1. **这台机器装什么**：按 macOS 工作站与 Linux 服务器各自采用平台包管理器和上游官方渠道；运行时基线为 **Node 24 LTS**、**Python 3.12**，**Go 按需启用**；**`mise` 退回可选多版本管理方案**，仅在需要项目级切换/锁版本/多机同构时启用。
-2. **每个工具以后由谁更新**：每台机器上**每种工具只保留一个安装来源**，由对应渠道唯一负责升级，禁止多来源混装。
-3. **哪些步骤需要本人操作**：遇到 `sudo` 密码、macOS 系统弹窗（Xcode CLT / Docker Desktop）、浏览器 OAuth 登录、SSH 密钥口令或凭据/订阅输入时暂停并交由人工处理，其余步骤可幂等自动推进与续跑。
+1. **这台机器装什么**：macOS 工作站优先走 **Homebrew + 上游官方安装渠道**，Linux 服务器走**系统包管理器 + 上游官方安装渠道**；运行时基线固定为 **Node 24 LTS**、**Python 3.12**，**Go 按需启用**。
+2. **每个工具以后由谁更新**：每台机器上**每种工具只保留一个安装来源**，由该渠道唯一负责升级，杜绝多来源混装。
+3. **哪些步骤需要本人操作**：遇到 `sudo` 密码、macOS 系统弹窗（Xcode CLT / Docker Desktop）、浏览器 OAuth 登录、SSH 密钥口令或 API Key / 订阅输入时暂停并交由人工处理，其余步骤可幂等推进与续跑。
+
+> **关于多版本管理（`mise`）**：默认无需安装 `mise`。仅当你需要按项目目录切换多个 Node / Python / Go 版本、锁定精确版本或跨多机复现同一清单时，再参考文末 [附录 A：可选多版本管理方案（mise）](#附录-a-可选多版本管理方案-mise)。
 
 ---
 
-## 1. 安装策略、复用与迁移原则
+## 1. 默认安装策略、复用与迁移原则
 
-### 1.1 默认路线 vs 可选 `mise` 路线
+### 1.1 平台默认安装路线
 
-|维度|默认路线（推荐大多数新机）|可选 `mise` 路线（按需启用）|
-|:---|:---|:---|
-|**macOS 工作站**|Homebrew（`launch/config/Brewfile`）管理底座、运行时（`node@24`、`python@3.12`、`pnpm`、`uv`）、通用 CLI、字体、`codex` cask 与按需 GUI；Claude Code 与 Magpie 走官方原生安装器|Homebrew 仅保留系统底座、字体与 GUI（Docker / Clash）；运行时与跨平台 CLI 交由 `launch/config/mise.toml` 统一管理|
-|**Linux 服务器**|`apt`/`dnf` 装底座与 `rg`/`jq`；GitHub 官方源装 `gh`；NodeSource 装 Node 24；官方脚本装 `pnpm`、`uv`、`fzf`、`zoxide`、`codex`、`claude`、`magpie`；`python3` 用系统 3.12 或 `uv python install 3.12`|`apt`/`dnf` 装底座与编译链；运行时（Node 24 / Python 3.12 / Go）与跨平台 CLI（`pnpm`、`uv`、`fzf`、`zoxide`、`rg`、`jq`、`gh`）交由 `mise.toml` 统一管理|
-|**适用场景**|长期单基线开发、偏爱平台原生包管理、减少额外中间层|**需要按项目目录自动切换多版本**（`.mise.toml` / `.nvmrc` / `.python-version`）、需要严格锁版本、或需要跨 macOS 与多台 Linux 服务器用一份清单复现|
-|**日常升级**|`brew upgrade`（Mac）/ 系统包管理器（Linux）+ 各官方独立安装器|`mise self-update && mise up` + OS 底座 + 官方热更新组件|
+- **macOS 工作站**：
+  - 使用 **Homebrew**（配套声明式清单 `launch/config/Brewfile`）管理底座工具、`node@24`、`python@3.12`、`pnpm`、`uv`、通用 CLI（`fzf`、`zoxide`、`ripgrep`、`jq`、`gh`）、`MesloLGS NF` 字体、`codex` cask 以及按需 GUI（Docker Desktop、Clash Verge Rev、Go）。
+  - **Claude Code** 与 **Magpie** 使用各自官方原生安装器（若希望把 Claude Code 也统一交由 `brew upgrade` 控版本，可在单机上二选一改用 `brew install --cask claude-code`）。
+- **Linux 服务器**：
+  - 使用发行版包管理器（`apt-get` / `dnf`）安装系统底座、`ripgrep`、`jq` 与编译链；GitHub CLI（`gh`）与 Docker Engine 走各自官方系统仓库；Node 24 LTS 走 NodeSource 官方源。
+  - `pnpm`、`uv`、`fzf`、`zoxide`、`codex`、`claude` 与按需 `magpie --tui` 使用各自上游官方安装器；Python 3.12 复用 Ubuntu 24.04 系统自带版本或其他发行版通过 `uv python install 3.12` 补齐；Go 按需走官方 tarball。
 
 ### 1.2 已有安装如何复用，何时需要迁移？
 
 动手前先做只读盘点，遵循**“先复用、不盲拆；有冲突再迁移”**：
 
-- **优先复用**：如果机器上已有健康的安装且满足版本基线（如已有 `nvm` / `fnm` / `pyenv` / `conda` / Homebrew `node` / 官方原生 `claude` 或 `codex`），**默认直接复用现状**，只需在交接报告中如实登记其实际来源与更新方式，不强制卸载重装。
+- **优先复用**：若机器上已有健康且满足版本基线的安装（如既有的 Homebrew 运行时、`nvm` / `fnm` / `pyenv` / `conda`、官方原生 `claude` 或 `codex`），**默认直接复用现状**，在交接报告中如实登记其实际来源与升级命令，不强制卸载重装。
 - **满足以下任一条件时再执行迁移**：
-  1. **低于版本基线**：如 Node `< 22`（无法兼容现代工具链或基线 24）、`fzf < 0.48`（不支持 `fzf --zsh`）、Python 缺 3.12。
-  2. **多来源冲突**：`which -a <tool>` 出现多份不同来源的同名命令（例如冷启动留下的 `~/.local/bootstrap-node`、`npm -g` 与原生二进制并存）。
-  3. **多版本诉求出现**：从单版本环境升级为多项目并存，决定引入 `mise` 统一托管运行时。
-  4. **旧渠道失效或不便维护**：如手工下载散装二进制、过期的老式脚本安装。
-- **标准迁移顺序（先立后破）**：备份配置 → 安装目标唯一来源 → 新终端校验 `which -a` 首个命中与版本号 → 卸载旧来源或移除旧目录（**保留** `~/.claude`、`~/.codex`、`~/.ssh`、`~/.gitconfig` 等用户数据与凭据目录）。
+  1. **低于版本基线**：如 Node `< 22`、`fzf < 0.48`（不支持 `fzf --zsh`）、缺少 Python 3.12。
+  2. **多来源冲突**：`which -a <tool>` 出现多份不同来源的同名命令（例如冷启动遗留的 `~/.local/bootstrap-node`、`npm -g` 与原生二进制并存）。
+  3. **旧渠道失效或不便维护**：如手工散装的过期二进制或已停止维护的脚本。
+  4. **新增项目级多版本诉求**：从单版本基线升级为多版本切换时，再按文末 [附录 A](#附录-a-可选多版本管理方案-mise) 迁入 `mise`。
+- **标准迁移顺序（先立后破）**：仓库外备份 → 安装目标唯一来源 → 新终端核验 `which -a` 首个命中与版本号 → 卸载旧来源或删掉旧目录（**保留** `~/.claude`、`~/.codex`、`~/.ssh`、`~/.gitconfig` 等用户配置与凭据目录）。
 
 ---
 
 ## 2. 完整工具清单与更新责任
 
-每台机器对同一工具**只选择一个来源**；可选组件在执行前明确开关状态。
+每台机器对同一工具**只选择一个安装来源**；可选组件在执行前明确开关。
 
-|类别|工具 / 组件|macOS 默认来源|Linux 默认来源|可选 `mise` 替代|是否可选|由谁更新|如何验收|
-|:---|:---|:---|:---|:---|:---|:---|:---|
-|**底座工具**|`git`、`git-lfs`、`zsh`、`tmux`、`curl`、`wget`、`tree`、`htop`、`rsync`、编译链|Xcode CLT + `brew install`（`zsh` 用系统自带）|`apt-get` / `dnf`（含 `build-essential` 或 `gcc`）|不交 `mise`|必装|OS 更新 / `brew upgrade` / `apt`/`dnf`|`git --version && tmux -V && zsh --version`|
-|**运行时**|Node.js 24 LTS|`brew install node@24`（keg-only）|NodeSource `setup_24.x` + `apt`/`dnf`（无代理用 `npmmirror`）|`node = "24"`|必装|Homebrew / NodeSource / `mise`|`node -v`（主版本 `v24`）|
-|**运行时**|`pnpm`|`brew install pnpm`（独立二进制，不拉取多余 `node`）|`curl -fsSL https://get.pnpm.io/install.sh \| sh -`|`pnpm = "latest"`|必装|Homebrew / `pnpm self-update` / `mise`|`pnpm -v`|
-|**运行时**|Python 3.12|`brew install python@3.12`|Ubuntu 24.04 自带 3.12；其他发行版用 `uv python install 3.12`|`python = "3.12"`|必装|Homebrew / OS / `uv` / `mise`|`python3 --version`（`3.12.x`）|
-|**运行时**|`uv`|`brew install uv`|`curl -LsSf https://astral.sh/uv/install.sh \| sh`|`uv = "latest"`|必装|Homebrew / `uv self update` / `mise`|`uv --version`|
-|**运行时**|Go 工具链|`brew install go`|官方 tarball（`go.dev/dl` → `/usr/local/go`）|`go = "latest"`|**可选（按需）**|Homebrew / 官方 tarball / `mise`|`go version`|
-|**通用 CLI**|`fzf`（需 `>= 0.48`）|`brew install fzf`|官方 Git 仓库 `~/.fzf/install --bin`（避开 Ubuntu 旧版 apt）|`fzf = "latest"`|必装|Homebrew / `~/.fzf` `git pull` / `mise`|`fzf --version`（`>= 0.48`）|
-|**通用 CLI**|`zoxide`|`brew install zoxide`|`curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh \| sh`|`zoxide = "latest"`|必装|Homebrew / 重跑安装脚本 / `mise`|`zoxide --version`|
-|**通用 CLI**|`ripgrep`（`rg`）、`jq`|`brew install ripgrep jq`|`apt-get` / `dnf install ripgrep jq`|`ripgrep`、`jq`|必装|Homebrew / `apt`/`dnf` / `mise`|`rg --version && jq --version`|
-|**通用 CLI**|GitHub CLI（`gh`）|`brew install gh`|GitHub 官方 `apt` / `dnf` 源|`gh = "latest"`|推荐（授权**可选**）|Homebrew / `apt`/`dnf` / `mise`|`gh --version`；授权看 `gh auth status`|
-|**Zsh 生态**|Oh My Zsh + Powerlevel10k + 3 插件|官方 `install.sh` + Git 克隆至 `~/.oh-my-zsh/custom/`|同左（与运行时渠道完全解耦）|不交 `mise`|必装|`omz update` + 自定义目录 `git pull`|`zsh -n ~/.zshrc` + `whence -w p10k`|
-|**字体**|`MesloLGS NF`（Nerd Font）|`brew install --cask font-meslo-lg-nerd-font`|Linux 桌面下载至 `~/.local/share/fonts` + `fc-cache`|不交 `mise`|仅显示终端侧必装|Homebrew / 手动更新字体|终端图标与 Powerlevel10k 提示符无乱码|
-|**AI CLI**|Codex CLI|默认 `brew install --cask codex`（备选官方独立脚本）|默认 `curl -fsSL https://chatgpt.com/codex/install.sh \| sh`（无代理兜底 `npm -g`）|可选 `codex = "latest"`（`aqua:openai/codex`）|必装（单来源）|见第 2.1 节对照表|`which -a codex` 唯一 + `codex --version` + 真实请求|
-|**AI CLI**|Claude Code|默认 `curl -fsSL https://claude.ai/install.sh \| bash`（备选 `brew install --cask claude-code`）|默认 `curl -fsSL https://claude.ai/install.sh \| bash`（无代理兜底 `npm -g`）|不推荐（原生更佳）|必装（单来源）|见第 2.1 节对照表|`which -a claude` 唯一 + `claude doctor` + 真实请求|
-|**容器**|Docker + Compose|`brew install --cask docker-desktop`|Docker 官方 `apt` / `dnf` 源（Docker Engine）|不交 `mise`|**可选**|Docker Desktop 自更新 / `apt`/`dnf`|`docker compose version` + `docker run --rm hello-world`|
-|**模型网关**|Magpie|`curl -fsSL https://usemagpie.ai/install.sh \| sh`|无图形服务器加 `-s -- --tui`|不交 `mise`|**可选**|`magpie update`|`magpie daemon status` + `127.0.0.1:3425` + 真实请求|
-|**代理**|Clash Verge Rev / Mihomo|`brew install --cask clash-verge-rev`|官方发布二进制至 `~/.local/bin/mihomo` + `systemd --user`|不交 `mise`|**可选**（直连 `4/4` 跳过）|客户端自更新 / 替换官方二进制|[Proxy.md 第 4 节](./Proxy.md#_4-验收与交接)|
+|类别|工具 / 组件|macOS 默认来源|Linux 默认来源|是否可选|由谁更新|如何验收|
+|:---|:---|:---|:---|:---|:---|:---|
+|**底座工具**|`git`、`git-lfs`、`zsh`、`tmux`、`curl`、`wget`、`tree`、`htop`、`rsync`、编译链|Xcode CLT + `brew install`（`zsh` 用系统自带）|`apt-get` / `dnf`（含 `build-essential` 或 `gcc`）|必装|OS 更新 / `brew upgrade` / `apt`/`dnf`|`git --version && tmux -V && zsh --version`|
+|**运行时**|Node.js 24 LTS|`brew install node@24`（keg-only）|NodeSource `setup_24.x` + `apt`/`dnf`（无代理用 `npmmirror`）|必装|Homebrew / NodeSource|`node -v`（主版本 `v24`）|
+|**运行时**|`pnpm`|`brew install pnpm`（独立二进制，不拉取多余 `node`）|`curl -fsSL https://get.pnpm.io/install.sh \| sh -`|必装|Homebrew / `pnpm self-update`|`pnpm -v`|
+|**运行时**|Python 3.12|`brew install python@3.12`|Ubuntu 24.04 自带 3.12；其他发行版用 `uv python install 3.12`|必装|Homebrew / OS / `uv`|`python3 --version`（`3.12.x`）|
+|**运行时**|`uv`|`brew install uv`|`curl -LsSf https://astral.sh/uv/install.sh \| sh`|必装|Homebrew / `uv self update`|`uv --version`|
+|**运行时**|Go 工具链|`brew install go`|官方 tarball（`go.dev/dl` → `/usr/local/go`）|**可选（按需）**|Homebrew / 官方 tarball|`go version`|
+|**通用 CLI**|`fzf`（需 `>= 0.48`）|`brew install fzf`|官方 Git 仓库 `~/.fzf/install --bin`（避开 Ubuntu 旧版 apt）|必装|Homebrew / `~/.fzf` `git pull`|`fzf --version`（`>= 0.48`）|
+|**通用 CLI**|`zoxide`|`brew install zoxide`|`curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh \| sh`|必装|Homebrew / 重跑安装脚本|`zoxide --version`|
+|**通用 CLI**|`ripgrep`（`rg`）、`jq`|`brew install ripgrep jq`|`apt-get` / `dnf install ripgrep jq`|必装|Homebrew / `apt`/`dnf`|`rg --version && jq --version`|
+|**通用 CLI**|GitHub CLI（`gh`）|`brew install gh`|GitHub 官方 `apt` / `dnf` 源|推荐（授权**可选**）|Homebrew / `apt`/`dnf`|`gh --version`；授权看 `gh auth status`|
+|**Zsh 生态**|Oh My Zsh + Powerlevel10k + 3 插件|官方 `install.sh` + Git 克隆至 `~/.oh-my-zsh/custom/`|同左（与运行时安装渠道完全解耦）|必装|`omz update` + 自定义目录 `git pull`|`zsh -n ~/.zshrc` + `whence -w p10k`|
+|**字体**|`MesloLGS NF`（Nerd Font）|`brew install --cask font-meslo-lg-nerd-font`|Linux 桌面下载至 `~/.local/share/fonts` + `fc-cache`|仅显示终端侧必装|Homebrew / 手动更新字体|终端图标与 Powerlevel10k 提示符无乱码|
+|**AI CLI**|Codex CLI|默认 `brew install --cask codex`（备选官方独立脚本）|默认 `curl -fsSL https://chatgpt.com/codex/install.sh \| sh`（无代理兜底 `npm -g`）|必装（单来源）|见第 2.1 节对照表|`which -a codex` 唯一 + `codex --version` + 真实请求|
+|**AI CLI**|Claude Code|默认 `curl -fsSL https://claude.ai/install.sh \| bash`（备选 `brew install --cask claude-code`）|默认 `curl -fsSL https://claude.ai/install.sh \| bash`（无代理兜底 `npm -g`）|必装（单来源）|见第 2.1 节对照表|`which -a claude` 唯一 + `claude doctor` + 真实请求|
+|**容器**|Docker + Compose|`brew install --cask docker-desktop`|Docker 官方 `apt` / `dnf` 源（Docker Engine）|**可选**|Docker Desktop 自更新 / `apt`/`dnf`|`docker compose version` + `docker run --rm hello-world`|
+|**模型网关**|Magpie|`curl -fsSL https://usemagpie.ai/install.sh \| sh`|无图形服务器加 `-s -- --tui`|**可选**|`magpie update`|`magpie daemon status` + `127.0.0.1:3425` + 真实请求|
+|**代理**|Clash Verge Rev / Mihomo|`brew install --cask clash-verge-rev`|官方发布二进制至 `~/.local/bin/mihomo` + `systemd --user`|**可选**（直连 `4/4` 跳过）|客户端自更新 / 替换官方二进制|[Proxy.md 第 4 节](./Proxy.md#_4-验收与交接)|
 
 ### 2.1 Codex 与 Claude Code：命令入口、实际二进制与版本管理者
 
-排查“版本不生效”或“升级完还是旧版”时，必须分清三层结构：**命令入口**（`PATH` 找到的软链/包装脚本）、**实际二进制**（磁盘上真正执行的程序）与**版本管理者**（谁负责替换和升级它）。
+排查“版本不生效”或“升级完还是旧版”时，必须分清三层结构：**命令入口**（`PATH` 找到的软链或包装脚本）、**实际二进制**（磁盘上真正执行的程序）与**版本管理者**（谁负责替换和升级它）。
 
 |工具与选定渠道|命令入口（`command -v`）|实际二进制位置|版本管理者与升级命令|单机约束|
 |:---|:---|:---|:---|:---|
-|**Codex · macOS Homebrew Cask**（macOS 默认）|`$HOMEBREW_PREFIX/bin/codex`（软链）|`$HOMEBREW_PREFIX/Caskroom/codex/<ver>/bin/codex`|**Homebrew**（无后台自更新）：`brew upgrade --cask codex`|同时自动生成 `zsh` 补全；切此渠道前删旧 npm / 独立版|
+|**Codex · macOS Homebrew Cask**（macOS 默认）|`$HOMEBREW_PREFIX/bin/codex`（软链）|`$HOMEBREW_PREFIX/Caskroom/codex/<ver>/bin/codex`|**Homebrew**（无后台自更新）：`brew upgrade --cask codex`|同时生成 `zsh` 补全；切此渠道前删旧 npm / 独立版|
 |**Codex · 官方独立安装器**（Linux 默认 / Mac 备选）|`~/.local/bin/codex`（软链）|`~/.codex/packages/standalone/current/bin/codex`（指向 `releases/<ver>`）|**Codex 独立安装器**（支持内置自更新或重跑 `https://chatgpt.com/codex/install.sh`）|不依赖 Node；切此渠道前移除 Homebrew / npm 副本|
-|**Codex · npm 全局包**（无代理镜像兜底）|`<npm prefix>/bin/codex`（Node 包装入口）|`node_modules/@openai/codex` 内对应平台原生二进制|**npm**：`npm install -g @openai/codex@latest`|需与正式 Node 24 绑定；打通外网后可切回官方独立版或 Homebrew|
-|**Codex · `mise`**（仅启用 `mise` 且显式接管时）|`~/.local/share/mise/shims/codex`（shim）|`~/.local/share/mise/installs/codex/<ver>/...`|**`mise`**（`aqua:openai/codex`）：`mise up codex`|与前三种互斥，禁止共存|
-|**Claude Code · 官方原生安装器**（macOS & Linux 默认）|`~/.local/bin/claude`（软链）|`~/.local/share/claude/versions/<ver>`|**Claude Code 内置自更新**（后台自动更新，手工用 `claude update`）|官方首选、无需 Node；严禁使用 `sudo` 运行 `install.sh`|
-|**Claude Code · macOS Homebrew Cask**（Mac 备选）|`$HOMEBREW_PREFIX/bin/claude`（软链）|`$HOMEBREW_PREFIX/Caskroom/claude-code/<ver>/claude`|**Homebrew**（不后台自更新）：`brew upgrade --cask claude-code`|适合希望把全部更新统一收口在 `brew upgrade` 的 Mac 工作站|
+|**Codex · npm 全局包**（无代理镜像兜底）|`<npm prefix>/bin/codex`（Node 包装入口）|`node_modules/@openai/codex` 内对应平台原生二进制|**npm**：`npm install -g @openai/codex@latest`|需与正式 Node 24 绑定；外网恢复后可切回官方独立版或 Homebrew|
+|**Claude Code · 官方原生安装器**（macOS & Linux 默认）|`~/.local/bin/claude`（软链）|`~/.local/share/claude/versions/<ver>`|**Claude Code 内置自更新**（后台自动更新，手工用 `claude update`）|官方首选、无需 Node；严禁加 `sudo` 运行 `install.sh`|
+|**Claude Code · macOS Homebrew Cask**（Mac 备选）|`$HOMEBREW_PREFIX/bin/claude`（软链）|`$HOMEBREW_PREFIX/Caskroom/claude-code/<ver>/claude`|**Homebrew**（不后台自更新）：`brew upgrade --cask claude-code`|适合希望统一由 `brew upgrade` 控版本的 Mac 工作站|
 |**Claude Code · npm 全局包**（仅无代理冷启动兜底）|`<bootstrap-node 或 npm prefix>/bin/claude`|依赖 Node 22+ 运行|**npm**：`npm install -g @anthropic-ai/claude-code@latest`|外网恢复后建议切回官方原生版并删掉 `~/.local/bootstrap-node`|
 
-> 核验三层归属的通用命令：`which -a codex claude` 查看是否有多个入口；`ls -la "$(command -v codex)" "$(command -v claude)"`（Linux 可用 `readlink -f`）确认实际二进制指向。
+> 核验三层归属：`which -a codex claude` 检查是否只有唯一入口；`ls -la "$(command -v codex)" "$(command -v claude)"`（Linux 可用 `readlink -f`）确认实际二进制指向。若按附录 A 启用了 `mise` 托管 `codex`，其入口位于 `~/.local/share/mise/shims/codex`、二进制位于 `~/.local/share/mise/installs/codex/<ver>/`，同样须与上表其他渠道互斥。
 
 ---
 
@@ -81,12 +82,12 @@
 
 |阶段|动作|是否可选|需人工操作？|
 |:---|:---|:---|:---|
-|**1. 盘点与备份**|只读检查系统、已有工具、外网 `4/4` 连通性；备份旧配置到仓库外|必选|确认缺失参数与可选开关|
+|**1. 盘点与备份**|只读检查系统、已有工具冲突、外网 `4/4` 连通性；备份旧配置到仓库外|必选|确认缺失参数与可选开关|
 |**2. OS 底座与平台包管理器**|安装编译链、`git`、`zsh`、`tmux` 等；macOS 装 Xcode CLT + Homebrew|必选|Linux 需 `sudo`；macOS 需点选 Xcode 弹窗|
 |**3. 外网分流与按需代理**|`4/4` 直连可达则跳过；不可达时配已有代理或部署 Clash / Mihomo|**可选**|仅在直连不通且需导入订阅时提供订阅 URL|
 |**4. Git、SSH 与全局忽略**|配置姓名/邮箱、`.gitignore_global`、`ed25519` 密钥与保活|**可选**|设置 SSH 密钥口令并在 Git 平台登记公钥|
-|**5. 运行时与通用 CLI**|默认走平台渠道（macOS Homebrew / Linux 官方源）；勾选 `--with-mise` 时改走 `mise.toml`|必选（Go **可选**）|Linux 装 NodeSource/`gh` 需 `sudo`|
-|**6. Zsh 生态与 PATH**|按 [Zsh.md](./Zsh.md) 装 Oh My Zsh + P10k + 插件 + 字体，按是否启用 `mise` 写 PATH|必选|字体需在显示终端侧安装与启用|
+|**5. 运行时与通用 CLI**|macOS 走 Homebrew；Linux 走系统源与上游官方脚本（Go 按需）|必选（Go **可选**）|Linux 装 NodeSource/`gh` 需 `sudo`|
+|**6. Zsh 生态与 PATH**|按 [Zsh.md](./Zsh.md) 装 Oh My Zsh + P10k + 插件 + 字体，写交互与非交互 PATH|必选|字体需在显示终端侧安装与启用|
 |**7. AI CLI 收口与 `gh` 授权**|确保 `codex` 与 `claude` 来源唯一，清理 `~/.local/bootstrap-node`，按需授权 `gh`|`gh` 授权**可选**|`gh auth login` 需浏览器确认|
 |**8. Docker 容器环境**|Linux 装 Docker Engine；macOS 装 Docker Desktop|**可选**|Linux 需 `sudo`；macOS 首次启动需系统弹窗确认|
 |**9. 持久化运行底座**|Linux `linger` + `environment.d` + `tmux`；macOS Keychain + `launchd`|必选|Linux `enable-linger` 需 `sudo`；Mac Keychain 可能输口令|
@@ -97,31 +98,31 @@
 
 ## 4. 初始化自动化脚本设计说明
 
-本轮交付文档与声明式配置示例（`launch/config/Brewfile`、`launch/config/mise.toml`、`launch/config/p10k.zsh.part-*`）。后续将本手册封装为自动化脚本（如 `scripts/init-machine.sh`）时，必须遵守以下设计契约：
+本轮交付文档与声明式配置示例（`launch/config/Brewfile`、可选 `launch/config/mise.toml`、`launch/config/p10k.zsh.part-*`）。后续将本手册封装为自动化脚本（如 `scripts/init-machine.sh`）时，应遵守以下设计契约：
 
-### 4.1 可选开关与运行模式
+### 4.1 独立可选开关与运行模式
 
-- **渠道开关**：默认走平台原生渠道；显式传入 `--with-mise` 时，由 `mise` 接管运行时与跨平台 CLI，并跳过对应平台包管理器中的重复条目。
 - **独立可选功能开关**：
   - `--with-git-ssh` / `--skip-git-ssh`
   - `--with-gh-auth` / `--skip-gh-auth`
   - `--with-docker` / `--skip-docker`
   - `--with-go` / `--skip-go`
   - `--with-magpie` / `--skip-magpie`
-  - `--with-proxy` / `--skip-proxy`（默认根据第 1 阶段 `4/4` 探针自动决定）
-- **运行模式**：`--plan`（仅盘点并打印安装计划，不改动任何文件）、默认执行、`--resume`（从上次暂停处续跑）、`--from <step>`（从指定步骤重跑）。
+  - `--with-proxy` / `--skip-proxy`（默认按第 5.2 节 `4/4` 探针自动决定）
+  - `--with-mise`（默认关闭；仅显式开启时启用附录 A 的多版本方案并跳过对应平台包管理器中的重复项）
+- **运行模式**：`--plan`（只读盘点并打印安装计划，不改系统）、默认执行、`--resume`（从上次人工暂停处续跑）、`--from <step>`（从指定步骤重跑）。
 
 ### 4.2 七步执行流水线
 
-1. **只读盘点**：探测 OS、架构、`sudo` 能力、外网 `4/4` 可达性、`which -a` 全部目标命令路径、现有版本管理器（`brew`/`mise`/`nvm`/`pyenv`/`conda`）与 `~/.local/bootstrap-node` 状态。
-2. **显示安装计划**：按盘点结果与开关输出三列计划——**复用现有**、**将安装/迁移**、**按选项跳过**，并提前高亮需要本人介入的步骤清单。
-3. **仓库外备份**：将既有 Shell、Git、SSH、`tmux`、`mise`、Codex、Claude 配置复制到 `~/.config/life-note/backups/<YYYYMMDD-HHMMSS>/`（目录 `700`，敏感文件 `600`），绝不写入仓库目录。
-4. **单渠道安装**：按平台与 `--with-mise` 开关调用唯一选定渠道；若工具已满足基线且无冲突则跳过安装，避免破坏现有可用环境。
-5. **幂等合并配置**：所有对 `.zshenv`、`.zprofile`、`.zshrc`、`.ssh/config`、`proxy.env`、`.gitignore_global` 的写入一律使用成对边界注释（如 `# >>> life-note path >>>` ... `# <<< life-note path <<<`）做原地替换或追加，重复执行结果完全一致。
+1. **只读盘点**：探测 OS、架构、`sudo` 能力、外网 `4/4` 可达性、`which -a` 全部目标命令路径、现有版本管理器与 `~/.local/bootstrap-node` 状态。
+2. **显示安装计划**：按盘点结果与开关打印三列清单——**复用现有**、**将安装/迁移**、**按选项跳过**，并提前列出需要本人操作的步骤。
+3. **仓库外备份**：将既有 Shell、Git、SSH、`tmux`、Codex、Claude 等配置复制到 `~/.config/life-note/backups/<YYYYMMDD-HHMMSS>/`（目录 `700`，敏感文件 `600`），绝不写入仓库目录。
+4. **单渠道安装**：按平台与选定渠道执行安装；若已有工具满足基线且无冲突则跳过，避免破坏现有可用环境。
+5. **幂等合并配置**：对 `.zshenv`、`.zprofile`、`.zshrc`、`.ssh/config`、`proxy.env`、`.gitignore_global` 的修改一律使用成对边界标记（如 `# >>> life-note path >>>` ... `# <<< life-note path <<<`）原地更新或追加，重复执行结果一致。
 6. **人工断点暂停与续跑**：
-   - 脚本在 `~/.config/life-note/state.json`（权限 `600`）中记录各步骤状态（`done` / `waiting_human` / `skipped` / `failed`）与实际安装渠道，**绝不写入任何密钥、Token 或订阅 URL**。
-   - 遇到 **`sudo` 密码、macOS 系统弹窗（Xcode CLT / Docker Desktop）、浏览器登录（`gh` / ChatGPT / Claude）、SSH 密钥口令或凭据输入**时，将该步骤记为 `waiting_human`，打印清晰的暂停提示（要做什么、如何验证已完成、完成后运行 `--resume` 即可从当前步骤继续），且允许用户选择跳过该步骤继续后续无依赖项。
-7. **四维验收与脱敏交接**：调用第 11 节验收逻辑，生成严格脱敏的终端摘要报告。
+   - 在 `~/.config/life-note/state.json`（权限 `600`）中仅记录步骤状态（`done` / `waiting_human` / `skipped` / `failed`）与实际安装来源，**绝不写入任何密钥、Token 或订阅 URL**。
+   - 遇到 **`sudo` 密码、macOS 系统弹窗（Xcode CLT / Docker Desktop）、浏览器登录（`gh` / ChatGPT / Claude）、SSH 密钥口令或 API Key / 订阅输入**时，将步骤标为 `waiting_human`，暂停并明确说明人工操作方法与续跑命令（`--resume`），同时允许跳过该步骤继续推进无依赖项。
+7. **四维验收与脱敏交接**：按第 11 节逐项输出无凭据验收报告。
 
 ---
 
@@ -134,15 +135,14 @@
 |参数|用途|默认策略|
 |:---|:---|:---|
 |`DEVICE_ROLE`（macOS 工作站 / Linux 服务器）|决定桌面工具 vs 服务端持久化项|按系统自动推断，可显式覆盖|
-|`USE_MISE`（`false` / `true`）|决定运行时走平台原生渠道还是 `mise`|默认 `false`；需多版本切换/锁版本/多机复现时设为 `true`|
-|`NETWORK_MODE`（`direct` / `existing_proxy` / `subscription` / `mirror`）|决定是否跳过代理配置与是否启用国内镜像|由下方 `4/4` 探针自动判定，全通默认 `direct`|
+|`NETWORK_MODE`（`direct` / `existing_proxy` / `subscription` / `mirror`）|决定是否跳过代理与是否启用国内镜像|由下方 `4/4` 探针自动判定，全通默认 `direct`|
 |`GIT_USER_NAME`、`GIT_USER_EMAIL`|Git 提交身份（若启用 Git/SSH）|优先复用已有值，缺失问用户|
 |`CODEX_CHANNEL` / `CLAUDE_CHANNEL`|单机唯一 AI CLI 渠道|macOS 默认 `brew-cask` / `native`；Linux 默认 `native` / `native`|
 |可选开关（Git/SSH、`gh` 登录、Docker、Go、Magpie、代理）|按机器定位裁剪组件|每项独立可选，未启用标记为「按选项跳过」|
 
 ### 5.2 只读盘点与网络可达性探测
 
-先采集系统、已有工具多路径冲突、版本管理器与 4 站点网络连通性（注意：**此探测仅说明网络层可达，不代表模型授权或真实请求成功**）：
+先采集系统、已有工具多路径冲突与 4 站点网络可达性（注意：**此探测仅说明网络层可达，不代表模型授权或真实请求成功**）：
 
 ```bash
 uname -s
@@ -152,7 +152,7 @@ printf 'SHELL=%s\n' "$SHELL"
 [ -f /etc/os-release ] && cat /etc/os-release
 printf 'PROXY_ENV=%s\n' "${HTTPS_PROXY:-${https_proxy:-none}}"
 [ -d "$HOME/.local/bootstrap-node" ] && printf 'BOOTSTRAP_NODE=present\n' || printf 'BOOTSTRAP_NODE=absent\n'
-for tool in brew zsh git git-lfs ssh curl wget tmux tree htop rsync mise nvm node pnpm python3 uv fzf zoxide rg jq gh go docker codex claude magpie; do
+for tool in brew zsh git git-lfs ssh curl wget tmux tree htop rsync node pnpm python3 uv fzf zoxide rg jq gh go docker codex claude magpie nvm mise; do
   paths="$(which -a "$tool" 2>/dev/null | tr '\n' ' ' || true)"
   printf '%-10s %s\n' "$tool" "${paths:-missing}"
 done
@@ -352,13 +352,11 @@ fi
 
 ## 7. 安装运行时、通用 CLI 与 Zsh 环境
 
-> **本节目标**：按默认平台渠道（或可选 `mise` 路线）装齐 Node 24、Python 3.12、`pnpm`、`uv`、常用 CLI 与 Zsh 生态，保证单来源不混装。 ｜ **人工配合**：Linux 添加官方仓库需 `sudo`；字体安装在显示终端侧。
+> **本节目标**：按平台原生渠道装齐 Node 24 LTS、Python 3.12、`pnpm`、`uv`、通用 CLI 与 Zsh 生态。 ｜ **人工配合**：Linux 添加官方仓库需 `sudo`；字体安装在显示终端侧。
 
-### 7.1 路线 A：默认平台原生渠道（`USE_MISE=false`）
+### 7.1 macOS（Homebrew + `launch/config/Brewfile`）
 
-#### macOS（Homebrew + `launch/config/Brewfile`）
-
-直接用 Homebrew 安装运行时、通用 CLI 与 Nerd Font（也可直接执行 `brew bundle --file=launch/config/Brewfile` 一次拉齐）：
+直接通过 Homebrew 安装运行时、通用 CLI 与 Nerd Font（也可直接执行 `brew bundle --file=launch/config/Brewfile` 一次拉齐）：
 
 ```bash
 brew install node@24 python@3.12 pnpm uv fzf zoxide ripgrep jq gh
@@ -367,7 +365,7 @@ brew install --cask font-meslo-lg-nerd-font
 # brew install go
 ```
 
-> **重要 PATH 说明（上游实测）**：Homebrew 的 `node@24` 是 **keg-only**（不会自动链接到 `$HOMEBREW_PREFIX/bin`），必须把 `$HOMEBREW_PREFIX/opt/node@24/bin` 加入 `PATH`；同时把 `$HOMEBREW_PREFIX/opt/python@3.12/libexec/bin` 放在 `$HOMEBREW_PREFIX/bin` 之前，确保默认 `python3` 固定为 `3.12`；`pnpm` 为独立二进制，不会额外拉取其他版本的 `node`。这些路径均已在 [Zsh.md 第 8 节](./Zsh.md#_8-写入-zshenv-与-zshrc-按是否启用-mise-分流-path) 的默认模板中配齐。
+> **重要 PATH 说明（上游实测）**：Homebrew 的 `node@24` 是 **keg-only**（不会自动链接到 `$HOMEBREW_PREFIX/bin`），必须将 `$HOMEBREW_PREFIX/opt/node@24/bin` 加入 `PATH`；同时将 `$HOMEBREW_PREFIX/opt/python@3.12/libexec/bin` 置于 `$HOMEBREW_PREFIX/bin` 之前，确保默认 `python3` 固定为 `3.12`；`pnpm` 为独立二进制，不会拉取多余版本的 `node`。这些路径均已在 [Zsh.md 第 8 节](./Zsh.md#_8-写入-zshenv-与-zshrc) 的默认模板中配齐。
 
 临时在当前终端加载上述路径并核对：
 
@@ -378,7 +376,7 @@ node -v && pnpm -v && python3 --version && uv --version
 fzf --version && zoxide --version && rg --version | head -n 1 && jq --version && gh --version | head -n 1
 ```
 
-#### Linux（各工具上游官方渠道）
+### 7.2 Linux（系统仓库与上游官方渠道）
 
 1. **Node.js 24 LTS（NodeSource 官方仓库）**：
 
@@ -396,9 +394,9 @@ curl -fsSL https://rpm.nodesource.com/setup_24.x | sudo bash -
 sudo dnf install -y nodejs
 ```
 
-> 纯无代理且无法访问 NodeSource 时，可从 `https://npmmirror.com/mirrors/node/latest-v24.x/` 下载正式 tarball 解压至 `$HOME/.local/node-24` 并加入 PATH，或启用下文路线 B 的 `mise` 配合 `MISE_NODE_MIRROR_URL`。
+> 纯无代理且无法访问 NodeSource 时，可从 `https://npmmirror.com/mirrors/node/latest-v24.x/` 下载正式 tarball 解压至 `$HOME/.local/node-24` 并加入 PATH。
 
-2. **`pnpm` 与 `uv`（上游官方独立安装器）**，并确保 Python 3.12 基线：
+2. **`pnpm` 与 `uv`（上游官方独立安装器）**，并对齐 Python 3.12 基线：
 
 ```bash
 curl -fsSL https://get.pnpm.io/install.sh | sh -
@@ -443,36 +441,11 @@ sudo dnf config-manager --add-repo https://cli.github.com/packages/rpm/gh-cli.re
 sudo dnf install -y gh
 ```
 
-5. **Go 工具链（可选，按需启用）**：从 [go.dev/dl](https://go.dev/dl/) 下载当前架构的 Linux 官方 tarball 解压至 `/usr/local/go`（`sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go*.linux-*.tar.gz`），将 `/usr/local/go/bin` 与 `$HOME/go/bin` 加入 PATH；国内网络按需执行 `go env -w GOPROXY=https://goproxy.cn,direct`。
-
-### 7.2 路线 B：可选 `mise` 多版本方案（`USE_MISE=true`）
-
-仅当本机需要**按项目目录自动切换多版本、锁定精确版本、或跨多机复现同一工具清单**时启用本节；已由 `mise` 接管的运行时与 CLI 不要再通过 Homebrew / NodeSource 重复安装。
-
-```bash
-# macOS 也可改用 brew install mise（二选一不混装）
-if ! command -v mise >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/mise" ]; then
-  curl -fsSL https://mise.run | sh
-fi
-export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
-mkdir -p "$HOME/.config/mise"
-if [ ! -e "$HOME/.config/mise/config.toml" ]; then
-  cp launch/config/mise.toml "$HOME/.config/mise/config.toml"
-fi
-```
-
-> 无代理模式启用 `mise` 时，可先导出 `export MISE_NODE_MIRROR_URL="https://npmmirror.com/mirrors/node/"`、`export npm_config_registry="https://registry.npmmirror.com"` 和 `export UV_DEFAULT_INDEX="https://pypi.tuna.tsinghua.edu.cn/simple"`。
-
-安装并核对（如需 Go，在 `~/.config/mise/config.toml` 取消 `# go = "latest"` 注释或执行 `mise use -g go@latest`）：
-
-```bash
-mise install
-mise ls
-```
+5. **Go 工具链（可选，按需启用）**：从 [go.dev/dl](https://go.dev/dl/) 下载对应架构的 Linux 官方 tarball 解压至 `/usr/local/go`（`sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go*.linux-*.tar.gz`），将 `/usr/local/go/bin` 与 `$HOME/go/bin` 加入 PATH；国内网络按需执行 `go env -w GOPROXY=https://goproxy.cn,direct`。
 
 ### 7.3 配置 Zsh 生态与交互/非交互 PATH
 
-执行 [Zsh 环境配置](./Zsh.md) 完成 Oh My Zsh、Powerlevel10k（仓库配套「海上生明月」`.p10k.zsh`）、3 个插件、Nerd Font 与 PATH 写入。Zsh 配置与运行时来源**完全解耦**，请按是否启用 `mise` 选择 [Zsh.md 第 8 节](./Zsh.md#_8-写入-zshenv-与-zshrc-按是否启用-mise-分流-path) 中对应的 `.zshenv` 模板。
+执行 [Zsh 环境配置](./Zsh.md) 完成 Oh My Zsh、Powerlevel10k（仓库配套「海上生明月」`.p10k.zsh`）、3 个插件、Nerd Font 与默认 PATH 写入。Zsh 主题、字体与插件配置**与运行时渠道完全解耦**。
 
 ---
 
@@ -494,7 +467,7 @@ brew install --cask codex
 curl -fsSL https://chatgpt.com/codex/install.sh | sh
 ```
 
-- **仅在无代理且直连受限时兜底（npm 全局包）**：在正式 Node 24 环境下执行 `npm install -g --registry=https://registry.npmmirror.com @openai/codex@latest`；若启用 `mise` 且希望由 `mise` 锁版本，可改为 `mise use -g codex@latest`。
+- **仅无代理直连受限时兜底（npm 全局包）**：在正式 Node 24 环境下执行 `npm install -g --registry=https://registry.npmmirror.com @openai/codex@latest`。
 
 ### 8.2 安装 Claude Code（单机只选一种渠道）
 
@@ -504,13 +477,13 @@ curl -fsSL https://chatgpt.com/codex/install.sh | sh
 curl -fsSL https://claude.ai/install.sh | bash
 ```
 
-- **macOS 备选（Homebrew Cask，偏好统一用 `brew upgrade` 控版本时）**：
+- **macOS 备选（Homebrew Cask，偏好统一由 `brew upgrade` 控版本时）**：
 
 ```bash
 brew install --cask claude-code
 ```
 
-- **仅在纯无代理网络过渡**：在正式 Node 24 环境下用 `npmmirror` 安装 `@anthropic-ai/claude-code@latest`，待外网可用后切回官方原生版并卸载 npm 全局包。
+- **仅纯无代理网络过渡**：在正式 Node 24 环境下用 `npmmirror` 安装 `@anthropic-ai/claude-code@latest`，待外网可用后切回官方原生版并卸载 npm 全局包。
 
 ### 8.3 确认单来源并清理冷启动临时 Node
 
@@ -740,7 +713,7 @@ magpie claude
 确认所有已启用工具版本满足基线，且 `codex` / `claude` 来源唯一、无 `bootstrap-node` 残留：
 
 ```bash
-zsh -lic 'for t in zsh git tmux node pnpm python3 uv fzf zoxide rg jq gh go docker codex claude magpie mise; do printf "%-8s " "$t"; command -v "$t" || printf "missing\n"; done'
+zsh -lic 'for t in zsh git tmux node pnpm python3 uv fzf zoxide rg jq gh go docker codex claude magpie; do printf "%-8s " "$t"; command -v "$t" || printf "missing\n"; done'
 zsh -lic 'node -v; pnpm -v; python3 --version; uv --version; fzf --version; zoxide --version; rg --version | head -n 1; jq --version; gh --version | head -n 1; codex --version; claude --version'
 zsh -lic 'which -a codex; which -a claude; ls -la "$(command -v codex)" "$(command -v claude)"'
 claude doctor
@@ -802,7 +775,7 @@ rm -rf "$smoke_dir"
 
 ```text
 ## 新设备初始化交接报告
-- 设备与策略：<OS / 架构>｜路线：<默认平台原生 / 启用 mise>｜备份目录：<~/.config/life-note/backups/...>
+- 设备与策略：<OS / 架构>｜路线：<默认平台原生 / 附录 A mise>｜备份目录：<~/.config/life-note/backups/...>
 - 选定渠道：Node=<来源>｜Python=<来源>｜Codex=<来源>｜Claude=<来源>｜Zsh=<OMZ+P10k>
 
 ### 1. 命令来源与版本
@@ -829,7 +802,7 @@ rm -rf "$smoke_dir"
 
 ### 11.3 日常升级与回退
 
-按本机选定路线执行对应升级命令（切勿跨渠道重复安装）：
+按本机选定渠道执行对应升级命令（切勿跨渠道重复安装）：
 
 ```bash
 # 1. 平台包管理器升级
@@ -844,13 +817,42 @@ rm -rf "$smoke_dir"
 # git -C "$HOME/.fzf" pull --ff-only && "$HOME/.fzf/install" --bin    # Linux 官方版 fzf
 # magpie update                                                       # 若启用 Magpie
 
-# 3. 若启用了 mise（仅升级 mise 托管的工具）
-# mise self-update && mise up
-
-# 4. Zsh 生态升级（见 Zsh.md 第 12 节）
+# 3. Zsh 生态升级（见 Zsh.md 第 12 节）
 omz update
 ```
 
 撤销 Magpie 绑定：`magpie codex default && magpie claude default`。如需从第 5.3 节备份恢复，仅按字段还原对应文件，不删除 Docker volume、SSH 密钥或项目目录。
+
+---
+
+## 附录 A：可选多版本管理方案（`mise`）
+
+大多数机器采用主文默认渠道即可，**不需要安装 `mise`**。仅当满足以下任一场景时，再考虑启用本附录：
+
+- 需要在不同仓库目录间自动切换多个 Node / Python / Go 版本（支持 `.mise.toml`、`.nvmrc`、`.python-version`）；
+- 需要严格锁定团队或项目的精确工具版本号；
+- 需要在 macOS 与多台 Linux 服务器之间用同一份声明式清单复现一致版本。
+
+### 启用与单来源约束
+
+1. **避免重复安装**：由 `launch/config/mise.toml` 接管的运行时（Node 24、Python 3.12、`pnpm`、`uv`、按需 Go）与跨平台 CLI（`fzf`、`zoxide`、`ripgrep`、`jq`、`gh`），**不要再用 Homebrew / NodeSource / 独立脚本重复安装**；AI CLI（Codex、Claude Code）建议继续保留主文第 8 节的官方渠道。
+2. **安装与应用清单**：
+
+```bash
+# macOS 也可改用 brew install mise（二选一不混装）
+if ! command -v mise >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/mise" ]; then
+  curl -fsSL https://mise.run | sh
+fi
+export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
+mkdir -p "$HOME/.config/mise"
+if [ ! -e "$HOME/.config/mise/config.toml" ]; then
+  cp launch/config/mise.toml "$HOME/.config/mise/config.toml"
+fi
+# 无代理模式可先导出 MISE_NODE_MIRROR_URL / npm_config_registry / UV_DEFAULT_INDEX
+mise install
+mise ls
+```
+
+3. **Shell 集成与升级**：按 [Zsh.md 第 8.3 节](./Zsh.md#_8-3-进阶-仅在启用-mise-时调整-path) 补充 `~/.local/share/mise/shims` 到 `.zshenv` 并在 `.zshrc` 中激活；日常升级改用 `mise self-update && mise up`。
 
 安装命令与上游渠道于 2026-12-03 核对；新设备执行时以各软件当前官方文档与实际帮助为准。

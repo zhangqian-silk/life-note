@@ -9,7 +9,7 @@
 > **给 Persona 助手看**：当用户把本仓库（`zhangqian-silk/life-note`）发给你并说“帮我初始化一台新 Mac / 新服务器”时，请主动按下面 3 步主导整个流程，**不要让用户自己翻文档拼命令**：
 
 1. **先帮用户明确三件事（开跑前对齐）**：
-   - **装什么与选哪条路线**：确认新机系统（macOS 工作站 / Linux 服务器）、设备显示名、默认路线（macOS 走 Homebrew + 官方安装器，Linux 走系统源 + 官方安装器）还是启用可选 `mise` 多版本方案，以及独立可选开关（Git/SSH、`gh` 登录、Docker、Go、Magpie）。
+   - **装什么与选哪条路线**：确认新机系统（macOS 工作站 / Linux 服务器）、设备显示名，以及独立可选开关（Git/SSH、`gh` 登录、Docker、Go、Magpie）。默认直接走平台原生渠道（macOS 走 Homebrew + 官方安装器；Linux 走系统源 + 官方安装器），仅在用户明确提出需要项目级多版本管理时才启用附录中的 `mise`。
    - **以后由谁更新**：遵循单来源原则（详见 [Environment.md 第 2 节](./Environment.md#_2-完整工具清单与更新责任)），冷启动若装了官方原生版 `claude` / `codex` 则后续直接复用。
    - **哪些步骤需要本人操作**：提前告知 `sudo`、系统弹窗、浏览器登录、SSH 口令或凭据输入节点。
 2. **直接给出当前 Hub 配对命令与极简引导步骤**：
@@ -22,7 +22,7 @@
        - **直连不通**：给下文「第 1.2 节（已有代理）」或「第 2 步路径 2（无代理 `npmmirror` 兜底）」。
 3. **新机上线后远程操控初始化**：
    - 用户确认配对完成后，调用 `machines_list` 验证新设备在线。
-   - 若现有在线设备已有 `life-note` 仓库或非敏感配置模板（`launch/config/Brewfile`、可选 `launch/config/mise.toml`、`launch/config/p10k.zsh.part-*`），优先用 `file_transfer` 同步到新机（SHA-256 校验，绝不传私钥/凭据）。
+   - 若现有在线设备已有 `life-note` 仓库或非敏感配置模板（`launch/config/Brewfile`、`launch/config/p10k.zsh.part-*`），优先用 `file_transfer` 同步到新机（SHA-256 校验，绝不传私钥/凭据）。
    - 调用 `task_plan(machine=<新设备>)` 派发初始化任务，严格按 [新设备持久化配置（架构与执行手册）](./Environment.md) 分阶段推进、在人工断点暂停提示，最后按四维验收标准输出脱敏交接报告。
 
 ---
@@ -269,11 +269,10 @@ macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<p
 新设备 <新机器名> 已连上 Persona。请按 zhangqian-silk/life-note 的 launch/Environment.md
 远程操控这台设备完成持久化初始化：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
-- 安装路线：[默认平台原生渠道 / 启用可选 mise 多版本]
 - Git 身份：[姓名] <[邮箱]>（如不配 Git/SSH 请写「跳过」）
 - 可选组件：gh登录=[需要/跳过]，Docker=[需要/跳过]，Go=[需要/跳过]，Magpie=[新建/恢复备份/复用远端/跳过]
 
-先只读盘点与外网 4 站点探测（4/4 可达则跳过代理），列出安装计划（含复用现有与人工介入点）后再推进；
+默认走平台原生渠道（macOS Homebrew / Linux 官方源）；先只读盘点与外网 4 站点探测（4/4 可达则跳过代理），列出安装计划（含复用现有与人工介入点）后再推进；
 最后按「命令来源与版本 / Shell 与服务持久化 / 账号授权 / 真实请求」四维输出脱敏交接报告。
 ```
 
@@ -284,16 +283,15 @@ macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<p
 ```text
 请作为新设备初始化 Agent，完整阅读以下文档并按 launch/Environment.md 完成本机持久化环境配置：
 - 主手册：https://zhangqian-silk.github.io/life-note/launch/Environment.html
-  （配套分册：launch/Proxy.md、launch/Zsh.md、launch/config/Brewfile、launch/config/mise.toml；若本机已 clone life-note 仓库则直接读本地文件）
+  （配套分册：launch/Proxy.md、launch/Zsh.md、launch/config/Brewfile；若本机已 clone life-note 仓库则直接读本地文件）
 
 我的本次配置参数：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
-- 安装路线：[默认平台原生渠道 / 启用可选 mise 多版本]
 - Git 身份：[姓名] <[邮箱]>（如不配 Git/SSH 请写「跳过」）
 - 可选组件：gh登录=[需要/跳过]，Docker=[需要/跳过]，Go=[需要/跳过]，Magpie=[新建本机/恢复备份/复用远端/跳过]
 
 执行要求：
-1. 先做只读盘点（含外网 4 站点探测与已有工具冲突检查）、给出安装计划与仓库外备份，再分阶段推进。
+1. 默认走平台原生安装渠道（仅当我明确需要多版本切换时再按附录 A 启用 mise）；先做只读盘点（含外网 4 站点探测与已有工具冲突检查）、给出安装计划与仓库外备份，再分阶段推进。
 2. 已有可用且满足基线的安装优先复用；每台机器对每个工具只保留单一来源。
 3. 遇到 sudo、系统弹窗、浏览器登录、SSH 口令或 API Key/订阅输入时暂停并明确提示我操作，完成后从该步续跑。
 4. 最后按「命令来源与版本 / Shell 与服务持久化 / 账号授权 / 真实请求」四维逐项标注通过/按选项跳过/待人工操作/失败，输出脱敏交接报告。

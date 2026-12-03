@@ -1,11 +1,11 @@
 # Zsh 环境配置（Linux / macOS）
 
-> 目标：在 Linux / macOS 上完成 Zsh、Oh My Zsh、Powerlevel10k（仓库配套「海上生明月」`.p10k.zsh`）、常用插件、Nerd Font，以及按**是否启用 `mise`** 分流设计的交互与非交互 Shell PATH 配置。
+> 目标：在 Linux / macOS 上完成 Zsh、Oh My Zsh、Powerlevel10k（仓库配套「海上生明月」`.p10k.zsh`）、常用插件、Nerd Font，以及覆盖交互与非交互 Shell 的 PATH 配置。
 
 本篇的 Zsh 主题、插件与字体配置**与运行时（Node / Python / Go）的安装方式完全解耦**：
 
-- 无论你采用 [Environment.md 第 7.1 节](./Environment.md#_7-1-路线-a-默认平台原生渠道-use-mise-false) 的**默认平台渠道**（macOS Homebrew / Linux 官方渠道），还是采用 [Environment.md 第 7.2 节](./Environment.md#_7-2-路线-b-可选-mise-多版本方案-use-mise-true) 的**可选 `mise` 路线**，第 1–5 节与第 9–10 节步骤完全一致，只需在第 8 节按本机是否启用 `mise` 选择对应的 PATH 配置块。
-- 按 [Environment.md](./Environment.md) 执行时，先完成其第 5–7.2 节，再执行本篇第 1–11 节；验收通过后返回主手册第 8 节完成 AI CLI 单来源收口。
+- 按 [Environment.md](./Environment.md) 执行时，先完成其第 5–7.2 节（底座与运行时安装），再执行本篇第 1–11 节；验收通过后返回主手册第 8 节完成 AI CLI 单来源收口。
+- 第 8 节默认按平台原生渠道（macOS Homebrew / Linux 官方渠道）配置 PATH；仅当你按 [Environment.md 附录 A](./Environment.md#附录-a-可选多版本管理方案-mise) 启用了 `mise` 时，再参考第 8.3 节微调 PATH。
 - 已有 Shell 配置块或 `nvm`/`pyenv`/`conda` 时按需兼容保留，不整文件覆盖；Git 克隆目标目录已存在时先检查远端与状态，不重复 clone。
 
 > 网络说明：Oh My Zsh、Powerlevel10k 与插件仓库位于 GitHub。若第 5 节探测外网不可直连，请先完成 [代理软件与订阅配置](./Proxy.md)。
@@ -22,17 +22,13 @@
 │           ├── zsh-syntax-highlighting/
 │           └── zsh-completions/
 ├── .local/
-│   ├── bin/                     # 官方原生安装器入口（claude、Linux codex、uv、zoxide、magpie、可选 mise）
-│   └── share/
-│       ├── pnpm/                # Linux 独立版 pnpm（macOS 默认在 Homebrew）
-│       └── mise/shims/          # 仅启用 mise 时存在
+│   ├── bin/                     # 官方原生安装器入口（claude、Linux codex、uv、zoxide、magpie）
+│   └── share/pnpm/              # Linux 独立版 pnpm（macOS 默认在 Homebrew）
 ├── .fzf/bin/                    # 仅 Linux 官方 Git 版 fzf 存在
-├── .config/
-│   ├── mise/config.toml         # 仅启用 mise 时存在
-│   └── life-note/proxy.env      # 仅启用代理时存在
+├── .config/life-note/proxy.env  # 仅启用代理时存在
 ├── .zshenv                      # 非交互与交互 Shell 均读取（承载基础 PATH）
 ├── .zprofile                    # 登录 Shell 读取（macOS 承载 brew shellenv）
-├── .zshrc                       # 交互 Shell 主题、插件与按需 mise 激活
+├── .zshrc                       # 交互 Shell 主题、插件与工具集成
 └── .p10k.zsh
 ```
 
@@ -133,15 +129,9 @@ mkdir -p "$CUSTOM"
 [ -d "$CUSTOM/zsh-completions" ] || git clone https://github.com/zsh-users/zsh-completions "$CUSTOM/zsh-completions"
 ```
 
-## 6. 确认 `fzf` 与 `zoxide` 就绪（不绑定运行时渠道）
+## 6. 确认 `fzf` 与 `zoxide` 就绪
 
-`.zshrc` 会按需集成 `fzf`（需 `>= 0.48` 才支持 `fzf --zsh`）和 `zoxide`，两者与运行时安装方式无关，只要通过以下**任一单一渠道**装好即可：
-
-- **macOS 默认**：`brew install fzf zoxide`
-- **Linux 默认**：官方 `~/.fzf/install --bin` 与 `curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh`
-- **可选 `mise` 路线**：`mise install`（已由 `launch/config/mise.toml` 托管）
-
-确认版本号与路径：
+`.zshrc` 会按需集成 `fzf`（需 `>= 0.48` 才支持 `fzf --zsh`）与 `zoxide`，与运行时渠道解耦。确认两者已通过主手册第 7 节装好（macOS 为 `brew install fzf zoxide`；Linux 为官方 `~/.fzf/install --bin` 与 `zoxide` 官方脚本）：
 
 ```bash
 fzf --version
@@ -181,29 +171,27 @@ done
 
 ```shell
 grep -nEi \
-  'http_proxy|https_proxy|all_proxy|no_proxy|proxy|export PATH|PATH=|alias |function |MISE|NVM_DIR|PNPM_HOME|CONDA|JAVA_HOME|GOPATH|GOROOT|PYENV|RUSTUP|EDITOR|LANG|LC_|SSH_AUTH_SOCK|GPG_TTY' \
+  'http_proxy|https_proxy|all_proxy|no_proxy|proxy|export PATH|PATH=|alias |function |NVM_DIR|PNPM_HOME|CONDA|JAVA_HOME|GOPATH|GOROOT|PYENV|RUSTUP|MISE|EDITOR|LANG|LC_|SSH_AUTH_SOCK|GPG_TTY' \
   "$HOME/.config/shell-migration/before-zsh.txt"
 ```
 
 迁移原则：
 
 - 代理变量统一收敛到 `~/.config/life-note/proxy.env`（仅在需要代理时存在）。
-- 已有且决定**继续复用**的版本管理器（如旧机上的 `nvm`、`pyenv`、`conda`、`rustup`）保留其初始化块；若已迁入平台原生渠道或 `mise`，避免保留冲突的旧 PATH。
+- 已有且决定**继续复用**的版本管理器（如旧机上的 `nvm`、`pyenv`、`conda`、`rustup`）保留其初始化块；若已切换为平台默认渠道，避免保留冲突的旧 PATH。
 - 机器特有的别名、函数和变量放到 `.zshrc` 的 `Local environment` 区域。
 
-## 8. 写入 `.zshenv` 与 `.zshrc`（按是否启用 `mise` 分流 PATH）
+## 8. 写入 `.zshenv` 与 `.zshrc`
 
-Zsh 的三个配置文件职责分明：
+Zsh 三个启动文件的分工：
 
 - **`~/.zshenv`**：**所有 Zsh 进程均读取**（含 `ssh host 'command'`、定时任务、Agent 非交互子进程），只放轻量 `PATH` 与基础环境变量，不放耗时插件。
 - **`~/.zprofile`**：**登录 Shell 读取**（macOS 在此调用 `brew shellenv`）。
-- **`~/.zshrc`**：**交互 Shell 读取**，负责 Oh My Zsh、Powerlevel10k、补全、插件、`fzf`、`zoxide` 与按需 `mise activate zsh`。
+- **`~/.zshrc`**：**交互 Shell 读取**，负责 Oh My Zsh、Powerlevel10k、补全、插件、`fzf` 与 `zoxide`。
 
-### 8.1 非交互与基础 PATH：`~/.zshenv`（二选一）
+### 8.1 非交互与基础 PATH：`~/.zshenv`（默认路线）
 
-#### 分支 A：默认路线（未启用 `mise`）
-
-按平台自动拼接实际存在的路径——重点包含 macOS keg-only `node@24` 与 `python@3.12`、`~/.local/bin`（`claude`、Linux `codex`、`uv`、`zoxide`、`magpie`、`mihomo`）、Linux 独立版 `pnpm` 与 `fzf`，以及按需的 Go 路径：
+按平台自动拼接实际存在的路径——包含 `~/.local/bin`（`claude`、Linux `codex`、`uv`、`zoxide`、`magpie`、`mihomo`）、Linux 独立版 `pnpm` 与 `fzf`、macOS keg-only `node@24` 与 `python@3.12`，以及按需安装的 Go 路径：
 
 ```shell
 touch "$HOME/.zshenv"
@@ -244,39 +232,6 @@ EOF_ZSHENV_DEFAULT
 fi
 ```
 
-#### 分支 B：启用 `mise` 路线（多版本管理）
-
-将 `$HOME/.local/share/mise/shims` 置于平台包管理器路径之前（紧随 `$HOME/.local/bin` 之后），确保非交互 Shell 也能稳定命中 `mise` 锁定的运行时与 CLI 版本：
-
-```shell
-touch "$HOME/.zshenv"
-if ! grep -q '# >>> life-note path >>>' "$HOME/.zshenv"; then
-cat >> "$HOME/.zshenv" <<'EOF_ZSHENV_MISE'
-
-# >>> life-note path >>>
-export PNPM_HOME="$HOME/.local/share/pnpm"
-typeset -U path
-_ln_paths=(
-  "$HOME/.local/bin"
-  "$HOME/.local/share/mise/shims"
-  "$PNPM_HOME"
-  "$HOME/bin"
-)
-if [[ -d /opt/homebrew ]]; then
-  _ln_paths+=("/opt/homebrew/bin" "/opt/homebrew/sbin")
-elif [[ -d /usr/local/Homebrew ]]; then
-  _ln_paths+=("/usr/local/bin" "/usr/local/sbin")
-fi
-path=($_ln_paths $path)
-unset _ln_paths
-export PATH
-# <<< life-note path <<<
-EOF_ZSHENV_MISE
-fi
-```
-
-> 后续在同一台机器上切换「是否启用 `mise`」时，直接用对应分支替换 `# >>> life-note path >>>` ... `# <<< life-note path <<<` 块即可，无需重做其余 Zsh 配置。
-
 ### 8.2 交互 Shell：`~/.zshrc`
 
 写入前先备份：
@@ -285,7 +240,7 @@ fi
 cp -a "$HOME/.zshrc" "$HOME/.zshrc.bak.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
 ```
 
-以下 `.zshrc` 模板**同时兼容默认路线与可选 `mise` 路线**（未安装 `mise` 时条件块自动跳过；macOS 启用 `brew shellenv` 后再确保 `node@24`/`python@3.12` 位于 Homebrew 默认 bin 之前）：
+写入 `~/.zshrc`（如已有自定义片段请合并而不是整文件覆盖）：
 
 ```shell
 # Powerlevel10k instant prompt is disabled for stable rendering in remote terminals.
@@ -349,11 +304,6 @@ plugins=(
 source "$ZSH/oh-my-zsh.sh"
 bindkey '^I' expand-or-complete
 
-# ----- Optional mise activation (only active when mise is installed) -----
-if command -v mise &>/dev/null; then
-  eval "$(mise activate zsh)"
-fi
-
 # ----- fzf (native zsh integration, requires fzf >= 0.48) -----
 if [[ -o interactive && -t 0 && -t 1 ]] && command -v fzf &>/dev/null; then
   export FZF_DEFAULT_OPTS='--height 40% --layout=reverse --border'
@@ -376,6 +326,19 @@ alias grep='grep --color=auto'
 
 # Keep zoxide last so its shell hook stays registered after all framework setup.
 command -v zoxide &>/dev/null && eval "$(zoxide init zsh)"
+```
+
+### 8.3 进阶：仅在启用 `mise` 时调整 PATH
+
+如果本机按 [Environment.md 附录 A](./Environment.md#附录-a-可选多版本管理方案-mise) 启用了 `mise` 多版本管理，只需做两处增量调整（无需改动其他 Zsh 配置）：
+
+1. 在 `~/.zshenv` 的 `# >>> life-note path >>>` 块中，将 `"$HOME/.local/share/mise/shims"` 置于 `"$HOME/.local/bin"` 之后、Homebrew 之前（且移除不再需要的 `opt/node@24/bin` 与 `opt/python@3.12/libexec/bin`），确保非交互 Shell 命中 `mise` 管理的版本。
+2. 在 `~/.zshrc` 的 `source "$ZSH/oh-my-zsh.sh"` 之后追加：
+
+```shell
+if command -v mise &>/dev/null; then
+  eval "$(mise activate zsh)"
+fi
 ```
 
 ## 9. 写入 `.p10k.zsh`
@@ -430,7 +393,7 @@ curl -fLo "MesloLGS_NF_Bold.ttf" \
 curl -fLo "MesloLGS_NF_Italic.ttf" \
   https://github.com/romkatv/powerlevel10k-media/raw/master/MesloLGS%20NF%20Italic.ttf
 curl -fLo "MesloLGS_NF_Bold_Italic.ttf" \
-  https://github.com/romkatv/powerlevel10k-media/raw/master/MesloLGS%20NF%20Bold%20Italic.ttf
+  https://github.com/romkatv/powerlevel10k-media/raw/master/MesloLGS%20NF%20Bold_Italic.ttf
 
 fc-cache -fv
 ```
@@ -476,7 +439,7 @@ print -rl -- $plugins
 
 ## 12. 更新
 
-Zsh 框架、主题与插件的更新与运行时无关，固定如下：
+Zsh 框架、主题与插件的更新与运行时渠道无关，固定如下：
 
 ```shell
 omz update
@@ -490,8 +453,4 @@ do
 done
 ```
 
-`fzf`、`zoxide` 及语言运行时的更新按本机选定渠道执行（参见 [Environment.md 第 11.3 节](./Environment.md#_11-3-日常升级与回退)）：
-
-- **macOS 默认**：`brew update && brew upgrade`
-- **Linux 默认**：`git -C "$HOME/.fzf" pull --ff-only && "$HOME/.fzf/install" --bin`、`zoxide` 重跑官方脚本、系统包管理器与各官方安装器
-- **可选 `mise` 路线**：`mise self-update && mise up`
+`fzf`、`zoxide` 及语言运行时按本机平台渠道更新（参见 [Environment.md 第 11.3 节](./Environment.md#_11-3-日常升级与回退)）：macOS 用 `brew update && brew upgrade`；Linux 用官方 `~/.fzf` 拉取、`zoxide` 官方脚本与系统包管理器（若按附录 A 启用了 `mise`，改用 `mise self-update && mise up`）。
