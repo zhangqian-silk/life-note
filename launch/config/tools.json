@@ -362,7 +362,7 @@
       "upgrade": {
         "homebrew-cask": "brew upgrade --cask iterm2"
       },
-      "manual_hint": "iTerm2 supports built-in auto-updates; set Font to MesloLGS NF in Settings -> Profiles -> Text"
+      "manual_hint": "Import launch/config/iterm2-profile.json to DynamicProfiles and set Default Bookmark Guid (quit iTerm2 with Cmd+Q and reopen if running)"
     },
     {
       "id": "code",

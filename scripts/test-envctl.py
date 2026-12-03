@@ -150,6 +150,17 @@ class EnvctlTests(unittest.TestCase):
             self.assertEqual(ver2, "3.7.9")
             self.assertEqual(chan2, "homebrew-cask")
 
+    def test_iterm2_dynamic_profile_manifest(self):
+        profile_path = ROOT / "launch" / "config" / "iterm2-profile.json"
+        data = json.loads(profile_path.read_text(encoding="utf-8"))
+        self.assertIn("Profiles", data)
+        self.assertGreaterEqual(len(data["Profiles"]), 1)
+        prof = data["Profiles"][0]
+        self.assertEqual(prof["Guid"], "5F3A7B10-8C4E-4A92-B6E1-202612030001")
+        self.assertIn("MesloLGSNerdFontMono-Regular", prof["Normal Font"])
+        self.assertTrue(prof["Draw Powerline Glyphs"])
+        self.assertIn("Background Color", prof)
+
     def test_upgrade_blocks_on_conflict(self):
         fake_snap = {
             "host": {"os": "macos", "distro": "macOS 15", "pkg_manager": "brew"},

@@ -58,7 +58,7 @@
 |**通用 CLI**|GitHub CLI（`gh`）|`brew install gh`|GitHub 官方 `apt` / `dnf` 源|推荐（授权**可选**）|Homebrew / `apt`/`dnf`|`gh --version`；授权看 `gh auth status`|
 |**Zsh 生态**|Oh My Zsh + Powerlevel10k + 3 插件|官方 `install.sh` + Git 克隆至 `~/.oh-my-zsh/custom/`|同左（与运行时安装渠道完全解耦）|必装|`omz update` + 自定义目录 `git pull`|`zsh -n ~/.zshrc` + `whence -w p10k`|
 |**字体**|`MesloLGS NF`（Nerd Font）|`brew install --cask font-meslo-lg-nerd-font`|Linux 桌面下载至 `~/.local/share/fonts` + `fc-cache`|仅显示终端侧必装|Homebrew / 手动更新字体|终端图标与 Powerlevel10k 提示符无乱码|
-|**桌面终端**|iTerm2|`brew install --cask iterm2`|不适用（仅 macOS）|macOS 必装|应用内自更新 / `brew upgrade --cask iterm2`|`test -d "/Applications/iTerm.app"` + 字体设为 `MesloLGS NF`|
+|**桌面终端**|iTerm2|`brew install --cask iterm2` + 导入 `launch/config/iterm2-profile.json` 设为默认 Profile|不适用（仅 macOS）|macOS 必装|应用内自更新 / `brew upgrade --cask iterm2`|`test -d "/Applications/iTerm.app"` + `Default Bookmark Guid` 生效 + 无方框乱码|
 |**桌面编辑器**|Visual Studio Code（默认文本编辑器）|`brew install --cask visual-studio-code` + `brew install duti`（设 UTI 与 `core.editor`）|Linux 无界面服务器跳过；Windows 见 [Windows 基础环境](./windows/Basic/Windows.md)（`winget`）|客户端必装（macOS / Windows）|应用内自更新 / `brew upgrade --cask` / `winget`|`code --version` + `git config --global --get core.editor` + `duti -x txt`|
 |**Apple / Xcode**|Xcodes（开源 Xcode 版本管理器）|`brew install xcodes aria2`（CLI）+ `brew install --cask xcodes-app`（GUI）|不适用（仅 macOS）|macOS 必装|Homebrew（`xcodes`）+ Xcodes.app 自更新 / `brew upgrade --cask xcodes-app`|`xcodes version` + `xcodes installed`|
 |**AI CLI**|Codex CLI|默认 `brew install --cask codex`（备选官方独立脚本）|默认 `curl -fsSL https://chatgpt.com/codex/install.sh \| sh`（无代理兜底 `npm -g`）|必装（单来源）|见第 2.1 节对照表|`which -a codex` 唯一 + `codex --version` + 真实请求|
@@ -394,14 +394,24 @@ fzf --version && zoxide --version && rg --version | head -n 1 && jq --version &&
 
 #### macOS 客户端补充：iTerm2、VS Code（设为默认文本编辑器）与 Xcodes
 
-1. **安装 iTerm2（macOS 终端客户端）**：
+1. **安装 iTerm2 并预配 Nerd Font + 深色主题（防止首开白底与方框乱码）**：
+
+iTerm2 首次安装默认使用 `Monaco` 字体（缺少 Powerlevel10k 图标，会导致方框问号与提示符断行错位）以及浅色白底。通过仓库配套的 Dynamic Profile（`launch/config/iterm2-profile.json`，内含 `MesloLGSNerdFontMono-Regular` 字体、矢量 Powerline 字形与「海上生明月」深色配色）自动对齐并设为默认 Profile：
 
 ```bash
 brew install --cask iterm2
+
+# 导入声明式 Dynamic Profile 并设为新建窗口默认 Profile + 暗色 Minimal 标题栏
+mkdir -p "$HOME/Library/Application Support/iTerm2/DynamicProfiles"
+cp launch/config/iterm2-profile.json "$HOME/Library/Application Support/iTerm2/DynamicProfiles/life-note.json"
+defaults write com.googlecode.iterm2 "Default Bookmark Guid" -string "5F3A7B10-8C4E-4A92-B6E1-202612030001"
+defaults write com.googlecode.iterm2 TabStyleWithAutomaticOption -int 5
+
 test -d "/Applications/iTerm.app" && echo "iTerm2 已安装"
+defaults read com.googlecode.iterm2 "Default Bookmark Guid"
 ```
 
-> 首次打开 iTerm2 后，前往 **Settings › Profiles › Text › Font** 选择已安装的 `MesloLGS NF`，确保 Powerlevel10k 提示符图标与状态栏正常渲染（详见 [Zsh.md 第 10 节](./Zsh.md#_10-安装-nerd-font-显示终端侧)）。
+> **重要提示**：如果执行上述命令时 iTerm2 **已经处于运行状态**，请先按 **`⌘Q` 完全退出** iTerm2 再重新打开，才会加载新的默认 Profile 与深色外观（已打开的旧窗口不会自动切换字体与配色）。如需调整字号（如改为 `12 pt`）或切换其他深色预设（如 `Clear Dark`），可在 **Settings（`⌘,`）› Profiles › Text / Colors** 随时微调；详情见 [Zsh.md 第 10 节](./Zsh.md#_10-安装-nerd-font-与终端外观-显示终端侧)。
 
 2. **安装 Visual Studio Code 与 `duti`，并设为默认文本编辑器**（Homebrew Cask 会自动将 `code` 命令软链到 `$HOMEBREW_PREFIX/bin/code`）：
 
@@ -784,9 +794,9 @@ magpie claude
 ```bash
 zsh -lic 'for t in zsh git git-lfs tmux node pnpm python3 uv fzf zoxide rg jq gh go docker codex claude magpie; do printf "%-8s " "$t"; command -v "$t" || printf "missing\n"; done'
 zsh -lic 'git lfs version; git config --global --get filter.lfs.process; node -v; pnpm -v; python3 --version; uv --version; fzf --version; zoxide --version; rg --version | head -n 1; jq --version; gh --version | head -n 1; codex --version; claude --version'
-# macOS 客户端额外核验 iTerm2、VS Code 默认编辑器与 Xcodes：
+# macOS 客户端额外核验 iTerm2（含默认 Profile）、VS Code 默认编辑器与 Xcodes：
 if [ "$(uname -s)" = "Darwin" ]; then
-  zsh -lic 'test -d "/Applications/iTerm.app" && echo "iTerm2 OK"; code --version | head -n 1; git config --global --get core.editor; duti -x txt; xcodes version'
+  zsh -lic 'test -d "/Applications/iTerm.app" && test -f "$HOME/Library/Application Support/iTerm2/DynamicProfiles/life-note.json" && defaults read com.googlecode.iterm2 "Default Bookmark Guid"; code --version | head -n 1; git config --global --get core.editor; duti -x txt; xcodes version'
 fi
 zsh -lic 'which -a codex; which -a claude; ls -la "$(command -v codex)" "$(command -v claude)"'
 claude doctor
@@ -854,7 +864,7 @@ rm -rf "$smoke_dir"
 
 ### 1. 命令来源与版本
 - [通过 / 按选项跳过 / 待人工操作 / 失败] 核心工具版本、Git LFS 钩子（`filter.lfs.process`）与单来源核验（附版本号与入口路径，不含凭据）
-- [状态] 客户端项（macOS / Windows）：VS Code 默认文本编辑器（`core.editor` + 系统文件关联），macOS 另核验 iTerm2（含 `MesloLGS NF` 字体）与 Xcodes（CLI / App）
+- [状态] 客户端项（macOS / Windows）：VS Code 默认文本编辑器（`core.editor` + 系统文件关联），macOS 另核验 iTerm2（已导入深色 Dynamic Profile 并设 `MesloLGSNerdFontMono-Regular`，若正在运行已提示 `⌘Q` 重启）与 Xcodes（CLI / App）
 
 ### 2. Shell 与服务持久化
 - [状态] 交互/非交互 Zsh PATH、Powerlevel10k、字体（显示终端侧）

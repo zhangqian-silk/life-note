@@ -22,7 +22,7 @@
        - **直连不通**：给下文「第 1.2 节（已有代理）」或「第 2 步路径 2（无代理 `npmmirror` 兜底）」。
 3. **新机上线后远程操控初始化**：
    - 用户确认配对完成后，调用 `machines_list` 验证新设备在线。
-   - 若现有在线设备已有 `life-note` 仓库或非敏感配置模板（`launch/config/Brewfile`、`launch/config/p10k.zsh.part-*`），优先用 `file_transfer` 同步到新机（SHA-256 校验，绝不传私钥/凭据）。
+   - 若现有在线设备已有 `life-note` 仓库或非敏感配置模板（`launch/config/Brewfile`、`launch/config/iterm2-profile.json`、`launch/config/p10k.zsh.part-*`），优先用 `file_transfer` 同步到新机（SHA-256 校验，绝不传私钥/凭据）。
    - 调用 `task_plan(machine=<新设备>)` 派发初始化任务，严格按 [新设备持久化配置（架构与执行手册）](./Environment.md) 分阶段推进、在人工断点暂停提示，最后按四维验收标准输出脱敏交接报告。
 
 ---

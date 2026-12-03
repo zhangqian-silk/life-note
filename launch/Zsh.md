@@ -378,9 +378,11 @@ textColor    #A8B3D7
 
 Git 状态配色：`clean #9ABBFE`、`modified #E4D29A`、`untracked #7F91E8`、`conflicted #B66A86`；`root@host` 采用 `#101523` 背景与 `#E4D29A` 文字。
 
-## 10. 安装 Nerd Font（显示终端侧）
+## 10. 安装 Nerd Font 与终端外观（显示终端侧）
 
-Powerlevel10k 配套使用 `MesloLGS NF`。字体安装在**渲染终端界面的本机**；SSH 连接远端服务器时，在发起 SSH 的电脑上安装和设置字体，服务器侧无需安装字体。
+Powerlevel10k 需要 Nerd Font 才能正确渲染图标，否则会出现方框问号与提示符断行错位。字体安装在**渲染终端界面的本机**；SSH 连接远端服务器时，在发起 SSH 的电脑上安装和设置字体，服务器侧无需安装字体。
+
+> **字体名称注意**：macOS 通过 Homebrew 安装的 `font-meslo-lg-nerd-font` 为 Nerd Fonts v3，系统注册的字体家族名是 **`MesloLGS Nerd Font Mono`**（PostScript 名 **`MesloLGSNerdFontMono-Regular`**）；Linux 手动下载 `powerlevel10k-media` 四个 `.ttf` 时家族名为 **`MesloLGS NF`**。两者均完整包含 Powerlevel10k 所需字形，但配置终端时切勿填错名称导致静默回退到系统默认字体（如 `Monaco`）。
 
 macOS：
 
@@ -406,15 +408,23 @@ curl -fLo "MesloLGS_NF_Bold_Italic.ttf" \
 fc-cache -fv
 ```
 
-iTerm2（macOS 推荐终端，通过 `brew install --cask iterm2` 安装）字体配置：
+iTerm2（macOS 推荐终端）自动对齐字体与深色主题（避免默认 `Monaco` + 白底导致的方框乱码与 UI 割裂）：
 
-- 打开 **Settings（`⌘,`）› Profiles › Text › Font**，选择 `MesloLGS NF`（如使用连字可勾选 **Use ligatures**）。
+```shell
+mkdir -p "$HOME/Library/Application Support/iTerm2/DynamicProfiles"
+cp launch/config/iterm2-profile.json "$HOME/Library/Application Support/iTerm2/DynamicProfiles/life-note.json"
+defaults write com.googlecode.iterm2 "Default Bookmark Guid" -string "5F3A7B10-8C4E-4A92-B6E1-202612030001"
+defaults write com.googlecode.iterm2 TabStyleWithAutomaticOption -int 5
+```
 
-VS Code 终端字体配置：
+- 上述 `launch/config/iterm2-profile.json` 默认启用 `MesloLGSNerdFontMono-Regular 13`、矢量 Powerline 字形与「海上生明月」深色配色；**若 iTerm2 正在运行，需按 `⌘Q` 完全退出后重开**才会对新窗口生效。
+- 如需手工微调字号（如 `12 pt`）或切换配色（如 `Clear Dark`），可在 **Settings（`⌘,`）› Profiles › Text / Colors** 调整。
+
+VS Code 终端字体配置（同时兼容 macOS Homebrew 与 Linux `p10k-media` 字体名）：
 
 ```json
 {
-  "terminal.integrated.fontFamily": "MesloLGS NF"
+  "terminal.integrated.fontFamily": "MesloLGS Nerd Font Mono, MesloLGS NF, monospace"
 }
 ```
 

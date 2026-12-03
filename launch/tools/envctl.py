@@ -462,6 +462,14 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
         persistence["environment_d_proxy"] = (home / ".config" / "environment.d" / "80-life-note-proxy.conf").is_file()
     elif host["os"] == "macos":
         persistence["zprofile_exists"] = (home / ".zprofile").is_file()
+        persistence["iterm2_profile_ready"] = (
+            home / "Library" / "Application Support" / "iTerm2" / "DynamicProfiles" / "life-note.json"
+        ).is_file()
+        fonts_dir = home / "Library" / "Fonts"
+        persistence["meslo_nerd_font_installed"] = any(
+            (fonts_dir / fname).is_file()
+            for fname in ("MesloLGSNerdFontMono-Regular.ttf", "MesloLGS NF Regular.ttf")
+        )
 
     checks["persistence"] = persistence
 
@@ -566,11 +574,17 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
             f"tmux.conf={'有' if pers['tmux_conf_exists'] else '无'}"
         )
     else:
+        iterm_extra = ""
+        if host["os"] == "macos":
+            iterm_extra = (
+                f" / iTerm2主题={'已导入' if pers.get('iterm2_profile_ready') else '未导入'}"
+                f" / Meslo字体={'有' if pers.get('meslo_nerd_font_installed') else '无'}"
+            )
         print(
             f"- 持久化: .zprofile={'有' if pers.get('zprofile_exists') else '无'} / "
             f"Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
             f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
-            f"默认编辑器={editor_desc} / "
+            f"默认编辑器={editor_desc}{iterm_extra} / "
             f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'}"
         )
     if "network_probe" in env:
@@ -620,6 +634,13 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
     ]
     if host["os"] == "linux":
         meta_items.append(("Linux Linger", str(pers.get("linux_linger", "unknown"))))
+    elif host["os"] == "macos":
+        meta_items.append(
+            (
+                "iTerm2 / 字体",
+                f"Profile {'✓' if pers.get('iterm2_profile_ready') else '✗'} · Meslo {'✓' if pers.get('meslo_nerd_font_installed') else '✗'}",
+            )
+        )
 
     meta_html = "".join(
         f"<div class='meta-card'><div class='meta-k'>{html.escape(k)}</div><div class='meta-v'>{html.escape(v)}</div></div>"
