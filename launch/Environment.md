@@ -17,11 +17,13 @@
 ### 1.1 平台默认安装路线
 
 - **macOS 工作站**：
-  - 使用 **Homebrew**（配套声明式清单 `launch/config/Brewfile`）管理底座工具、`node@24`、`python@3.12`、`pnpm`、`uv`、通用 CLI（`fzf`、`zoxide`、`ripgrep`、`jq`、`gh`）、`MesloLGS NF` 字体、`codex` cask 以及按需 GUI（Docker Desktop、Clash Verge Rev、Go）。
+  - 使用 **Homebrew**（配套声明式清单 `launch/config/Brewfile`）管理底座工具（含 `git-lfs`）、`node@24`、`python@3.12`、`pnpm`、`uv`、通用 CLI（`fzf`、`zoxide`、`ripgrep`、`jq`、`gh`）、`MesloLGS NF` 字体、桌面客户端必备工具（**VS Code** 及默认文本编辑器配置工具 `duti`、开源 Xcode 版本管理器 **Xcodes** CLI + `aria2` + `xcodes-app`）、`codex` cask 以及按需 GUI（Docker Desktop、Clash Verge Rev、Go）。
   - **Claude Code** 与 **Magpie** 使用各自官方原生安装器（若希望把 Claude Code 也统一交由 `brew upgrade` 控版本，可在单机上二选一改用 `brew install --cask claude-code`）。
 - **Linux 服务器**：
-  - 使用发行版包管理器（`apt-get` / `dnf`）安装系统底座、`ripgrep`、`jq` 与编译链；GitHub CLI（`gh`）与 Docker Engine 走各自官方系统仓库；Node 24 LTS 走 NodeSource 官方源。
+  - 使用发行版包管理器（`apt-get` / `dnf`）安装系统底座（含 `git-lfs` 并执行 `git lfs install`）、`ripgrep`、`jq` 与编译链；GitHub CLI（`gh`）与 Docker Engine 走各自官方系统仓库；Node 24 LTS 走 NodeSource 官方源。
   - `pnpm`、`uv`、`fzf`、`zoxide`、`codex`、`claude` 与按需 `magpie --tui` 使用各自上游官方安装器；Python 3.12 复用 Ubuntu 24.04 系统自带版本或其他发行版通过 `uv python install 3.12` 补齐；Go 按需走官方 tarball。
+- **Windows 客户端**：
+  - 参见 [Windows 基础环境](./windows/Basic/Windows.md)，通过 `winget` 安装 **VS Code**（并设为默认文本编辑器）、**Git 与 Git LFS**（并执行 `git lfs install`）以及 JDK、Make 等桌面开发依赖。
 
 ### 1.2 已有安装如何复用，何时需要迁移？
 
@@ -43,7 +45,8 @@
 
 |类别|工具 / 组件|macOS 默认来源|Linux 默认来源|是否可选|由谁更新|如何验收|
 |:---|:---|:---|:---|:---|:---|:---|
-|**底座工具**|`git`、`git-lfs`、`zsh`、`tmux`、`curl`、`wget`、`tree`、`htop`、`rsync`、编译链|Xcode CLT + `brew install`（`zsh` 用系统自带）|`apt-get` / `dnf`（含 `build-essential` 或 `gcc`）|必装|OS 更新 / `brew upgrade` / `apt`/`dnf`|`git --version && tmux -V && zsh --version`|
+|**底座工具**|`git`、`zsh`、`tmux`、`curl`、`wget`、`tree`、`htop`、`rsync`、编译链|Xcode CLT + `brew install`（`zsh` 用系统自带）|`apt-get` / `dnf`（含 `build-essential` 或 `gcc`）|必装|OS 更新 / `brew upgrade` / `apt`/`dnf`|`git --version && tmux -V && zsh --version`|
+|**底座工具**|Git LFS（`git-lfs`）|`brew install git-lfs && git lfs install`|`apt-get` / `dnf install git-lfs && git lfs install`（Windows 见 [Windows 基础环境](./windows/Basic/Windows.md)）|必装（全链路）|Homebrew / `apt`/`dnf` / `winget`|`git lfs version && git config --global --get filter.lfs.process`|
 |**运行时**|Node.js 24 LTS|`brew install node@24`（keg-only）|NodeSource `setup_24.x` + `apt`/`dnf`（无代理用 `npmmirror`）|必装|Homebrew / NodeSource|`node -v`（主版本 `v24`）|
 |**运行时**|`pnpm`|`brew install pnpm`（独立二进制，不拉取多余 `node`）|`curl -fsSL https://get.pnpm.io/install.sh \| sh -`|必装|Homebrew / `pnpm self-update`|`pnpm -v`|
 |**运行时**|Python 3.12|`brew install python@3.12`|Ubuntu 24.04 自带 3.12；其他发行版用 `uv python install 3.12`|必装|Homebrew / OS / `uv`|`python3 --version`（`3.12.x`）|
@@ -55,6 +58,8 @@
 |**通用 CLI**|GitHub CLI（`gh`）|`brew install gh`|GitHub 官方 `apt` / `dnf` 源|推荐（授权**可选**）|Homebrew / `apt`/`dnf`|`gh --version`；授权看 `gh auth status`|
 |**Zsh 生态**|Oh My Zsh + Powerlevel10k + 3 插件|官方 `install.sh` + Git 克隆至 `~/.oh-my-zsh/custom/`|同左（与运行时安装渠道完全解耦）|必装|`omz update` + 自定义目录 `git pull`|`zsh -n ~/.zshrc` + `whence -w p10k`|
 |**字体**|`MesloLGS NF`（Nerd Font）|`brew install --cask font-meslo-lg-nerd-font`|Linux 桌面下载至 `~/.local/share/fonts` + `fc-cache`|仅显示终端侧必装|Homebrew / 手动更新字体|终端图标与 Powerlevel10k 提示符无乱码|
+|**桌面编辑器**|Visual Studio Code（默认文本编辑器）|`brew install --cask visual-studio-code` + `brew install duti`（设 UTI 与 `core.editor`）|Linux 无界面服务器跳过；Windows 见 [Windows 基础环境](./windows/Basic/Windows.md)（`winget`）|客户端必装（macOS / Windows）|应用内自更新 / `brew upgrade --cask` / `winget`|`code --version` + `git config --global --get core.editor` + `duti -x txt`|
+|**Apple / Xcode**|Xcodes（开源 Xcode 版本管理器）|`brew install xcodes aria2`（CLI）+ `brew install --cask xcodes-app`（GUI）|不适用（仅 macOS）|macOS 必装|Homebrew（`xcodes`）+ Xcodes.app 自更新 / `brew upgrade --cask xcodes-app`|`xcodes version` + `xcodes installed`|
 |**AI CLI**|Codex CLI|默认 `brew install --cask codex`（备选官方独立脚本）|默认 `curl -fsSL https://chatgpt.com/codex/install.sh \| sh`（无代理兜底 `npm -g`）|必装（单来源）|见第 2.1 节对照表|`which -a codex` 唯一 + `codex --version` + 真实请求|
 |**AI CLI**|Claude Code|默认 `curl -fsSL https://claude.ai/install.sh \| bash`（备选 `brew install --cask claude-code`）|默认 `curl -fsSL https://claude.ai/install.sh \| bash`（无代理兜底 `npm -g`）|必装（单来源）|见第 2.1 节对照表|`which -a claude` 唯一 + `claude doctor` + 真实请求|
 |**容器**|Docker + Compose|`brew install --cask docker-desktop`|Docker 官方 `apt` / `dnf` 源（Docker Engine）|**可选**|Docker Desktop 自更新 / `apt`/`dnf`|`docker compose version` + `docker run --rm hello-world`|
@@ -83,10 +88,10 @@
 |阶段|动作|是否可选|需人工操作？|
 |:---|:---|:---|:---|
 |**1. 盘点与备份**|只读检查系统、已有工具冲突、外网 `4/4` 连通性；备份旧配置到仓库外|必选|确认缺失参数与可选开关|
-|**2. OS 底座与平台包管理器**|安装编译链、`git`、`zsh`、`tmux` 等；macOS 装 Xcode CLT + Homebrew|必选|Linux 需 `sudo`；macOS 需点选 Xcode 弹窗|
+|**2. OS 底座与平台包管理器**|安装编译链、`git`、`git-lfs`（并执行 `git lfs install`）、`zsh`、`tmux` 等；macOS 装 Xcode CLT + Homebrew|必选|Linux 需 `sudo`；macOS 需点选 Xcode 弹窗|
 |**3. 外网分流与按需代理**|`4/4` 直连可达则跳过；不可达时配已有代理或部署 Clash / Mihomo|**可选**|仅在直连不通且需导入订阅时提供订阅 URL|
 |**4. Git、SSH 与全局忽略**|配置姓名/邮箱、`.gitignore_global`、`ed25519` 密钥与保活|**可选**|设置 SSH 密钥口令并在 Git 平台登记公钥|
-|**5. 运行时与通用 CLI**|macOS 走 Homebrew；Linux 走系统源与上游官方脚本（Go 按需）|必选（Go **可选**）|Linux 装 NodeSource/`gh` 需 `sudo`|
+|**5. 运行时、通用 CLI 与客户端套件**|macOS 走 Homebrew（含 VS Code 默认编辑器与 Xcodes）；Linux 走系统源与上游官方脚本（Go 按需）|必选（Go **可选**）|Linux 装 NodeSource/`gh` 需 `sudo`；Xcodes 下载 Xcode 需 Apple ID 登录|
 |**6. Zsh 生态与 PATH**|按 [Zsh.md](./Zsh.md) 装 Oh My Zsh + P10k + 插件 + 字体，写交互与非交互 PATH|必选|字体需在显示终端侧安装与启用|
 |**7. AI CLI 收口与 `gh` 授权**|确保 `codex` 与 `claude` 来源唯一，清理 `~/.local/bootstrap-node`，按需授权 `gh`|`gh` 授权**可选**|`gh auth login` 需浏览器确认|
 |**8. Docker 容器环境**|Linux 装 Docker Engine；macOS 装 Docker Desktop|**可选**|Linux 需 `sudo`；macOS 首次启动需系统弹窗确认|
@@ -159,7 +164,7 @@ printf 'SHELL=%s\n' "$SHELL"
 [ -f /etc/os-release ] && cat /etc/os-release
 printf 'PROXY_ENV=%s\n' "${HTTPS_PROXY:-${https_proxy:-none}}"
 [ -d "$HOME/.local/bootstrap-node" ] && printf 'BOOTSTRAP_NODE=present\n' || printf 'BOOTSTRAP_NODE=absent\n'
-for tool in brew zsh git git-lfs ssh curl wget tmux tree htop rsync node pnpm python3 uv fzf zoxide rg jq gh go docker codex claude magpie nvm mise; do
+for tool in brew zsh git git-lfs ssh curl wget tmux tree htop rsync node pnpm python3 uv fzf zoxide rg jq gh go docker code duti xcodes codex claude magpie nvm mise; do
   paths="$(which -a "$tool" 2>/dev/null | tr '\n' ' ' || true)"
   printf '%-10s %s\n' "$tool" "${paths:-missing}"
 done
@@ -253,6 +258,7 @@ fi
 EOF_BREW_ZPROFILE
 fi
 brew install git git-lfs wget tmux tree htop rsync pkgconf
+git lfs install
 ```
 
 #### Ubuntu / Debian
@@ -263,6 +269,7 @@ sudo apt-get install -y \
   ca-certificates curl wget git git-lfs openssh-client zsh \
   tmux tree htop rsync vim ripgrep jq python3 python3-venv \
   build-essential pkg-config gzip unzip gnupg
+git lfs install
 ```
 
 #### Fedora
@@ -272,9 +279,10 @@ sudo dnf install -y \
   ca-certificates curl wget git git-lfs openssh-clients zsh \
   tmux tree htop rsync vim ripgrep jq python3 \
   gcc gcc-c++ make pkgconf-pkg-config gzip unzip
+git lfs install
 ```
 
-其他 Linux 发行版按 `/etc/os-release` 选用自身包管理器，不混用 Ubuntu 仓库源。
+其他 Linux 发行版按 `/etc/os-release` 选用自身包管理器，不混用 Ubuntu 仓库源；所有平台装完 `git-lfs` 后都必须立即执行一次 `git lfs install`（幂等操作，即使跳过第 6.3 节 Git 身份配置也会注册全局 `filter.lfs` 钩子）。
 
 ### 6.2 外网分流与按需代理（可选）
 
@@ -363,7 +371,7 @@ fi
 
 ### 7.1 macOS（Homebrew + `launch/config/Brewfile`）
 
-直接通过 Homebrew 安装运行时、通用 CLI 与 Nerd Font（也可直接执行 `brew bundle --file=launch/config/Brewfile` 一次拉齐）：
+直接通过 Homebrew 安装运行时、通用 CLI、桌面编辑器、Xcodes 与 Nerd Font（推荐直接执行 `brew bundle --file=launch/config/Brewfile` 一次拉齐）：
 
 ```bash
 brew install node@24 python@3.12 pnpm uv fzf zoxide ripgrep jq gh
@@ -382,6 +390,50 @@ export PATH="$brew_prefix/opt/node@24/bin:$brew_prefix/opt/python@3.12/libexec/b
 node -v && pnpm -v && python3 --version && uv --version
 fzf --version && zoxide --version && rg --version | head -n 1 && jq --version && gh --version | head -n 1
 ```
+
+#### macOS 客户端补充：VS Code（设为默认文本编辑器）与 Xcodes
+
+1. **安装 Visual Studio Code 与 `duti`，并设为默认文本编辑器**（Homebrew Cask 会自动将 `code` 命令软链到 `$HOMEBREW_PREFIX/bin/code`）：
+
+```bash
+brew install --cask visual-studio-code
+brew install duti
+
+# 1. 将 VS Code 设为 Git 默认文本编辑器（本地交互 Shell 的 EDITOR/VISUAL 由 Zsh.md 同步配置）
+git config --global core.editor "code --wait"
+
+# 2. 通过 duti 将 macOS 常见纯文本与代码类型设为 VS Code 默认打开
+for uti in \
+  public.plain-text public.source-code public.shell-script \
+  public.json public.yaml public.xml net.daringfireball.markdown
+do
+  duti -s com.microsoft.VSCode "$uti" all
+done
+for ext in .txt .md .json .yaml .yml .toml .ini .conf .log .sh .zsh .py .ts .tsx .js .go .rs; do
+  duti -s com.microsoft.VSCode "$ext" all
+done
+
+# 核验生效结果（应输出 Visual Studio Code / com.microsoft.VSCode）
+code --version | head -n 1
+git config --global --get core.editor
+duti -x txt
+```
+
+> 若个别文件后缀此前被其他 App 锁定，可在 Finder 中右键该文件 → **显示简介（`⌘I`）** → **打开方式**选择 **Visual Studio Code** → 点击**全部更改**。
+
+2. **安装 Xcodes（开源 Xcode 版本管理器）**：
+
+安装 CLI（`xcodes` + 推荐加速器 `aria2`）与图形界面客户端（`xcodes-app`，注意 Homebrew Cask 名称是 `xcodes-app` 而非 `xcodes`；二者安装路径独立，互不冲突）：
+
+```bash
+brew install xcodes aria2
+brew install --cask xcodes-app
+
+xcodes version
+xcodes installed || true
+```
+
+> 使用 `xcodes install <版本>` 或打开 `/Applications/Xcodes.app` 下载 Xcode 时，需要人工登录 Apple ID 并通过双重认证，初始化阶段仅装好管理器本身即可；若需立即安装特定版本 Xcode，在交接报告中标为 `待人工操作` 交由机主完成登录。
 
 ### 7.2 Linux（系统仓库与上游官方渠道）
 
@@ -720,8 +772,12 @@ magpie claude
 确认所有已启用工具版本满足基线，且 `codex` / `claude` 来源唯一、无 `bootstrap-node` 残留：
 
 ```bash
-zsh -lic 'for t in zsh git tmux node pnpm python3 uv fzf zoxide rg jq gh go docker codex claude magpie; do printf "%-8s " "$t"; command -v "$t" || printf "missing\n"; done'
-zsh -lic 'node -v; pnpm -v; python3 --version; uv --version; fzf --version; zoxide --version; rg --version | head -n 1; jq --version; gh --version | head -n 1; codex --version; claude --version'
+zsh -lic 'for t in zsh git git-lfs tmux node pnpm python3 uv fzf zoxide rg jq gh go docker codex claude magpie; do printf "%-8s " "$t"; command -v "$t" || printf "missing\n"; done'
+zsh -lic 'git lfs version; git config --global --get filter.lfs.process; node -v; pnpm -v; python3 --version; uv --version; fzf --version; zoxide --version; rg --version | head -n 1; jq --version; gh --version | head -n 1; codex --version; claude --version'
+# macOS 客户端额外核验 VS Code 默认编辑器与 Xcodes：
+if [ "$(uname -s)" = "Darwin" ]; then
+  zsh -lic 'code --version | head -n 1; git config --global --get core.editor; duti -x txt; xcodes version'
+fi
 zsh -lic 'which -a codex; which -a claude; ls -la "$(command -v codex)" "$(command -v claude)"'
 claude doctor
 test ! -d "$HOME/.local/bootstrap-node" && echo "bootstrap-node 已清理"
@@ -753,6 +809,7 @@ git config --global --get user.email
 # 若启用 SSH：git ls-remote git@github.com:<owner>/<repo>.git HEAD
 # 若启用 gh：gh auth status
 # 若启用 Magpie：magpie codex && magpie claude
+# macOS 若需立即通过 Xcodes 下载 Xcode：由机主交互登录 Apple ID（否则标记为待人工操作）
 ```
 
 #### 维度 4：真实请求（独立于网络可达探测）
@@ -786,7 +843,8 @@ rm -rf "$smoke_dir"
 - 选定渠道：Node=<来源>｜Python=<来源>｜Codex=<来源>｜Claude=<来源>｜Zsh=<OMZ+P10k>
 
 ### 1. 命令来源与版本
-- [通过 / 按选项跳过 / 待人工操作 / 失败] 核心工具版本与单来源核验（附版本号与入口路径，不含凭据）
+- [通过 / 按选项跳过 / 待人工操作 / 失败] 核心工具版本、Git LFS 钩子（`filter.lfs.process`）与单来源核验（附版本号与入口路径，不含凭据）
+- [状态] 客户端项（macOS / Windows）：VS Code 默认文本编辑器（`core.editor` + 系统文件关联）与 macOS Xcodes（CLI / App）
 
 ### 2. Shell 与服务持久化
 - [状态] 交互/非交互 Zsh PATH、Powerlevel10k、字体（显示终端侧）
@@ -813,7 +871,7 @@ rm -rf "$smoke_dir"
 
 ```bash
 # 1. 平台包管理器升级
-# macOS: brew update && brew upgrade && brew upgrade --cask codex   # 若 claude-code 也走 cask 则一并升级
+# macOS: brew update && brew upgrade && brew upgrade --cask codex xcodes-app   # VS Code 支持应用内自更新，也可加 visual-studio-code；若 claude-code 也走 cask 则一并升级
 # Ubuntu/Debian: sudo apt-get update && sudo apt-get upgrade -y
 # Fedora: sudo dnf upgrade -y
 
