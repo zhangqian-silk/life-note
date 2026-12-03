@@ -324,7 +324,7 @@
         "macos": [
           "brew install --cask iterm2",
           "mkdir -p \"$HOME/Library/Application Support/iTerm2/DynamicProfiles\"",
-          "cp \"{repo_root}/launch/config/iterm2-profile.json\" \"$HOME/Library/Application Support/iTerm2/DynamicProfiles/life-note.json\"",
+          "cp \"{repo_root}/launch/config/iterm2-profile.json\" \"$HOME/Library/Application Support/iTerm2/DynamicProfiles/silk-hub.json\"",
           "defaults write com.googlecode.iterm2 \"Default Bookmark Guid\" -string \"5F3A7B10-8C4E-4A92-B6E1-202612030001\"",
           "defaults write com.googlecode.iterm2 TabStyleWithAutomaticOption -int 5"
         ]
@@ -332,7 +332,7 @@
       "upgrade": {
         "homebrew-cask": ["brew upgrade --cask iterm2"]
       },
-      "manual_hint": "If iTerm2 is currently running, quit it completely with Cmd+Q and reopen so the Life Note dynamic profile takes effect"
+      "manual_hint": "If iTerm2 is currently running, quit it completely with Cmd+Q and reopen so the Silk Hub dynamic profile takes effect"
     },
     {
       "id": "code",

@@ -14,7 +14,9 @@ const markdownLintExcludes = [
   'agent.md',
   'web.md',
   'travel/',
-  'docs/'
+  'docs/',
+  'launch/skills/',
+  'launch/config/'
 ]
 
 const navigationTargets = [
@@ -29,6 +31,8 @@ const navigationTargets = [
   'travel/长江.md',
   'launch/Bootstrap.md',
   'launch/Environment.md',
+  'launch/AI-CLI.md',
+  'launch/Skills.md',
   'launch/Proxy.md',
   'launch/Zsh.md',
   'launch/windows/index.md',

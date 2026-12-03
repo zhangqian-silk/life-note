@@ -14,6 +14,7 @@ Design goals (high ROI, zero external dependencies):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import http.server
 import json
@@ -25,6 +26,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -35,6 +37,7 @@ from typing import Any
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 DEFAULT_MANIFEST = SCRIPT_DIR.parent / "config" / "tools.json"
+DEFAULT_SKILLS_DIR = SCRIPT_DIR.parent / "skills"
 VERSION_RE = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
 
 NET_ENDPOINTS = [
@@ -535,7 +538,7 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
         "shell_editor": os.environ.get("EDITOR", ""),
         "ssh_ed25519_exists": (home / ".ssh" / "id_ed25519").exists(),
         "tmux_conf_exists": (home / ".tmux.conf").is_file(),
-        "proxy_env_exists": (home / ".config" / "life-note" / "proxy.env").is_file(),
+        "proxy_env_exists": (home / ".config" / "silk-hub" / "proxy.env").is_file(),
     }
     if shutil.which("git"):
         try:
@@ -569,11 +572,11 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
             except (OSError, subprocess.TimeoutExpired):
                 pass
         persistence["linux_linger"] = linger_state
-        persistence["environment_d_proxy"] = (home / ".config" / "environment.d" / "80-life-note-proxy.conf").is_file()
+        persistence["environment_d_proxy"] = (home / ".config" / "environment.d" / "80-silk-hub-proxy.conf").is_file()
     elif host["os"] == "macos":
         persistence["zprofile_exists"] = (home / ".zprofile").is_file()
         persistence["iterm2_profile_ready"] = (
-            home / "Library" / "Application Support" / "iTerm2" / "DynamicProfiles" / "life-note.json"
+            home / "Library" / "Application Support" / "iTerm2" / "DynamicProfiles" / "silk-hub.json"
         ).is_file()
         fonts_dir = home / "Library" / "Fonts"
         persistence["meslo_nerd_font_installed"] = any(
@@ -1034,6 +1037,212 @@ def run_install_or_upgrade(
     return 1 if (failed or blocked) else 0
 
 
+def default_skill_targets(home: Path | None = None) -> dict[str, Path]:
+    base = home or Path.home()
+    return {
+        "claude": base / ".claude" / "skills",
+        "codex": base / ".codex" / "skills",
+        "agents": base / ".agents" / "skills",
+        "antigravity": base / ".gemini" / "antigravity" / "skills",
+    }
+
+
+def dir_tree_digest(root: Path) -> dict[str, tuple[str, bool]]:
+    if not root.is_dir():
+        return {}
+    snap: dict[str, tuple[str, bool]] = {}
+    for item in sorted(root.rglob("*")):
+        if not item.is_file():
+            continue
+        rel_parts = item.relative_to(root).parts
+        if any(p == "__pycache__" or p == ".DS_Store" or p.startswith(".") for p in rel_parts):
+            continue
+        digest = hashlib.sha256(item.read_bytes()).hexdigest()
+        is_exec = bool(item.stat().st_mode & 0o111)
+        snap[item.relative_to(root).as_posix()] = (digest, is_exec)
+    return snap
+
+
+def list_catalog_skills(skills_dir: Path = DEFAULT_SKILLS_DIR) -> dict[str, Path]:
+    if not skills_dir.is_dir():
+        return {}
+    return {
+        entry.name: entry
+        for entry in sorted(skills_dir.iterdir())
+        if entry.is_dir() and not entry.name.startswith(".") and (entry / "SKILL.md").is_file()
+    }
+
+
+def inspect_skills(
+    skills_dir: Path = DEFAULT_SKILLS_DIR,
+    targets: dict[str, Path] | None = None,
+    only_targets: list[str] | None = None,
+    home: Path | None = None,
+) -> dict[str, Any]:
+    catalog = list_catalog_skills(skills_dir)
+    catalog_digests = {name: dir_tree_digest(path) for name, path in catalog.items()}
+    all_targets = targets if targets is not None else default_skill_targets(home)
+    home_str = str(home or Path.home())
+    real_home = os.path.realpath(home_str)
+
+    if only_targets:
+        wanted: list[str] = []
+        for item in only_targets:
+            wanted.extend(x.strip() for x in item.split(",") if x.strip())
+        unknown = [t for t in wanted if t not in all_targets]
+        if unknown:
+            raise SystemExit(f"未知的 Skill 目标端: {', '.join(unknown)}（可选: {', '.join(all_targets)}）")
+        active_targets = {name: all_targets[name] for name in wanted}
+    else:
+        active_targets = {
+            name: path
+            for name, path in all_targets.items()
+            if path.is_dir() or path.parent.is_dir()
+        }
+
+    target_reports: list[dict[str, Any]] = []
+    for target_name, target_dir in active_targets.items():
+        installed_dirs = {}
+        if target_dir.is_dir():
+            installed_dirs = {
+                entry.name: entry
+                for entry in sorted(target_dir.iterdir())
+                if entry.is_dir() and not entry.name.startswith(".")
+            }
+        skills_state: list[dict[str, Any]] = []
+        for skill_name in catalog:
+            dest = installed_dirs.get(skill_name)
+            if not dest:
+                state = "missing"
+            elif dir_tree_digest(dest) == catalog_digests[skill_name]:
+                state = "synced"
+            else:
+                state = "outdated"
+            skills_state.append({"name": skill_name, "status": state})
+        extras = sorted(name for name in installed_dirs if name not in catalog)
+        target_reports.append(
+            {
+                "target": target_name,
+                "path": redact_path(str(target_dir), home_str, real_home),
+                "skills": skills_state,
+                "extra": extras,
+            }
+        )
+
+    return {
+        "schema_version": 1,
+        "catalog": sorted(catalog.keys()),
+        "targets": target_reports,
+    }
+
+
+def print_skills_status(report: dict[str, Any]) -> None:
+    print(f"仓库维护的 Skills ({len(report['catalog'])}): {', '.join(report['catalog'])}")
+    if not report["targets"]:
+        print("未检测到已初始化的 Agent 客户端目录（可通过 --target claude,codex 指定同步目标）。")
+        return
+    print()
+    for t in report["targets"]:
+        print(f"[{t['target']}] {t['path']}")
+        for s in t["skills"]:
+            st = s["status"]
+            ansi = "\033[32m" if st == "synced" else ("\033[33m" if st == "outdated" else "\033[31m")
+            print(f"  - {s['name']:<22} {colorize(st.upper(), ansi)}")
+        if t["extra"]:
+            print(colorize(f"  ! 该端保留的额外/旧版 Skill（同步不会自动删除）: {', '.join(t['extra'])}", "\033[90m"))
+
+
+def replace_skill_dir(src: Path, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f".{dest.name}-sync-", dir=dest.parent) as tmp:
+        staged = Path(tmp) / "staged"
+        backup = Path(tmp) / "backup"
+        shutil.copytree(src, staged, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
+        had_old = dest.exists()
+        try:
+            if had_old:
+                dest.rename(backup)
+            staged.rename(dest)
+        except Exception:
+            if had_old and backup.exists() and not dest.exists():
+                backup.rename(dest)
+            raise
+
+
+def run_skills_sync(
+    skills_dir: Path,
+    only_targets: list[str] | None,
+    only_skills: list[str] | None,
+    dry_run: bool,
+    assume_yes: bool,
+    targets_override: dict[str, Path] | None = None,
+    home: Path | None = None,
+) -> int:
+    catalog = list_catalog_skills(skills_dir)
+    if not catalog:
+        print(f"未在 {skills_dir} 找到可同步的 Skill。", file=sys.stderr)
+        return 2
+
+    if only_skills:
+        wanted_skills: set[str] = set()
+        for item in only_skills:
+            wanted_skills.update(x.strip() for x in item.split(",") if x.strip())
+        unknown = sorted(wanted_skills - set(catalog))
+        if unknown:
+            raise SystemExit(f"仓库中未找到以下 Skill: {', '.join(unknown)}")
+        selected_skills = sorted(wanted_skills)
+    else:
+        selected_skills = sorted(catalog.keys())
+
+    all_targets = targets_override if targets_override is not None else default_skill_targets(home)
+    report = inspect_skills(skills_dir, targets=all_targets, only_targets=only_targets, home=home)
+    if not report["targets"]:
+        print("未检测到可同步的 Agent 客户端目录，请用 --target claude,codex 指定目标。")
+        return 1
+
+    plan: list[tuple[str, Path, str, str]] = []
+    skipped: list[tuple[str, str]] = []
+    extras_note: list[tuple[str, list[str]]] = []
+
+    for t in report["targets"]:
+        target_name = t["target"]
+        target_dir = all_targets[target_name]
+        if t["extra"]:
+            extras_note.append((target_name, t["extra"]))
+        state_by_name = {s["name"]: s["status"] for s in t["skills"]}
+        for skill_name in selected_skills:
+            st = state_by_name.get(skill_name, "missing")
+            if st == "synced":
+                skipped.append((f"{target_name}:{skill_name}", "已与仓库一致"))
+            else:
+                plan.append((target_name, target_dir / skill_name, skill_name, st))
+
+    print("=== Agent Skills 同步计划 ===")
+    for label, reason in skipped:
+        print(f"  [跳过] {label:<30} {reason}")
+    for target_name, dest, skill_name, st in plan:
+        action_word = "新增" if st == "missing" else "更新"
+        print(colorize(f"  [{action_word}] {target_name}:{skill_name:<22} -> {dest}", "\033[36m"))
+    for target_name, extras in extras_note:
+        print(colorize(f"  [保留] {target_name} 额外/旧版 Skill（不自动删除）: {', '.join(extras)}", "\033[33m"))
+
+    if not plan:
+        print("\n所有目标端均已与仓库一致。")
+        return 0
+    if dry_run:
+        print("\n当前为 --dry-run 预览模式，未修改任何目录。")
+        return 0
+    if not confirm_action(f"\n确认同步以上 {len(plan)} 项 Skill（不会删除任何额外/旧版 Skill）吗？", assume_yes):
+        print("已取消。")
+        return 1
+
+    for target_name, dest, skill_name, _ in plan:
+        replace_skill_dir(catalog[skill_name], dest)
+        print(colorize(f"<<< 已同步 {target_name}:{skill_name}", "\033[32m"))
+    print("\n同步完成，可运行 `envctl.py skills status` 复核。")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="envctl",
@@ -1071,6 +1280,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_upgrade.add_argument("--all", action="store_true", default=True, help="Check all installed tools (default)")
     p_upgrade.add_argument("--dry-run", action="store_true", help="Preview commands only")
     p_upgrade.add_argument("--yes", action="store_true", help="Skip interactive confirmation prompt")
+
+    p_skills = sub.add_parser("skills", help="Inspect or sync curated Agent Skills across local clients")
+    skills_sub = p_skills.add_subparsers(dest="skills_command", required=True)
+    p_sk_status = skills_sub.add_parser("status", help="Compare local Agent Skill directories against launch/skills/")
+    p_sk_status.add_argument("--json", action="store_true", help="Output redacted JSON")
+    p_sk_status.add_argument("--target", action="append", help="Comma-separated targets (claude,codex,agents,antigravity)")
+
+    p_sk_sync = skills_sub.add_parser("sync", help="Copy curated Skills to local Agent directories (never deletes extras)")
+    p_sk_sync.add_argument("--target", action="append", help="Comma-separated targets (claude,codex,agents,antigravity)")
+    p_sk_sync.add_argument("--only", action="append", help="Comma-separated Skill names")
+    p_sk_sync.add_argument("--dry-run", action="store_true", help="Preview sync plan only")
+    p_sk_sync.add_argument("--yes", action="store_true", help="Skip interactive confirmation prompt")
 
     return parser
 
@@ -1123,6 +1344,23 @@ def main(argv: list[str] | None = None) -> int:
             dry_run=args.dry_run,
             assume_yes=args.yes,
         )
+
+    if args.command == "skills":
+        if args.skills_command == "status":
+            report = inspect_skills(DEFAULT_SKILLS_DIR, only_targets=args.target)
+            if args.json:
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+            else:
+                print_skills_status(report)
+            return 0
+        if args.skills_command == "sync":
+            return run_skills_sync(
+                DEFAULT_SKILLS_DIR,
+                only_targets=args.target,
+                only_skills=args.only,
+                dry_run=args.dry_run,
+                assume_yes=args.yes,
+            )
 
     return 0
 

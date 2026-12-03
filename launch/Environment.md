@@ -84,7 +84,7 @@ python3 launch/tools/envctl.py dashboard
 修改本机配置文件前，先将已有配置备份到仓库外（目录 `700`，敏感文件 `600`）：
 
 ```bash
-backup_dir="$HOME/.config/life-note/backups/$(date +%Y%m%d-%H%M%S)"
+backup_dir="$HOME/.config/silk-hub/backups/$(date +%Y%m%d-%H%M%S)"
 umask 077
 mkdir -p "$backup_dir" && chmod 700 "$backup_dir"
 for f in \
@@ -126,7 +126,7 @@ python3 launch/tools/envctl.py install --only magpie
 ### 3.4 自动化编排扩展契约（供 Agent / 封装脚本遵守）
 
 - **独立可选开关**：`Git/SSH`、`gh` 登录、`Docker`、`Go`、`Magpie`、代理（按 `4/4` 探针自动判定）、`mise`（默认关闭）彼此解耦。
-- **幂等与断点续跑**：所有自动写入的 Shell / SSH 片段使用 `# >>> life-note ... >>>` 成对边界标记；封装全自动脚本时在 `~/.config/life-note/state.json`（权限 `600`，严禁存凭据）记录步骤状态，遇人工交互节点暂停并支持续跑。
+- **幂等与断点续跑**：所有自动写入的 Shell / SSH 片段使用 `# >>> silk-hub ... >>>` 成对边界标记；封装全自动脚本时在 `~/.config/silk-hub/state.json`（权限 `600`，严禁存凭据）记录步骤状态，遇人工交互节点暂停并支持续跑。
 
 ---
 
@@ -143,16 +143,16 @@ if ! command -v brew >/dev/null 2>&1 && [ ! -x /opt/homebrew/bin/brew ] && [ ! -
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 fi
 touch "$HOME/.zprofile"
-if ! grep -q '# >>> life-note homebrew >>>' "$HOME/.zprofile"; then
+if ! grep -q '# >>> silk-hub homebrew >>>' "$HOME/.zprofile"; then
 cat >> "$HOME/.zprofile" <<'EOF_BREW_ZPROFILE'
 
-# >>> life-note homebrew >>>
+# >>> silk-hub homebrew >>>
 if [ -x /opt/homebrew/bin/brew ]; then
   eval "$(/opt/homebrew/bin/brew shellenv)"
 elif [ -x /usr/local/bin/brew ]; then
   eval "$(/usr/local/bin/brew shellenv)"
 fi
-# <<< life-note homebrew <<<
+# <<< silk-hub homebrew <<<
 EOF_BREW_ZPROFILE
 fi
 eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /usr/local/bin/brew shellenv)"
@@ -193,11 +193,11 @@ git config --global core.excludesfile "$HOME/.gitignore_global"
 [ -e "$HOME/.ssh/id_ed25519" ] || ssh-keygen -t ed25519 -C "$GIT_USER_EMAIL"
 mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
 touch "$HOME/.ssh/config" && chmod 600 "$HOME/.ssh/config"
-if ! grep -q '# >>> life-note ssh >>>' "$HOME/.ssh/config"; then
+if ! grep -q '# >>> silk-hub ssh >>>' "$HOME/.ssh/config"; then
   if [ "$(uname -s)" = "Darwin" ]; then
-    printf '\n# >>> life-note ssh >>>\nHost *\n  AddKeysToAgent yes\n  UseKeychain yes\n  IdentitiesOnly yes\n  ServerAliveInterval 30\n  ServerAliveCountMax 3\n# <<< life-note ssh <<<\n' >> "$HOME/.ssh/config"
+    printf '\n# >>> silk-hub ssh >>>\nHost *\n  AddKeysToAgent yes\n  UseKeychain yes\n  IdentitiesOnly yes\n  ServerAliveInterval 30\n  ServerAliveCountMax 3\n# <<< silk-hub ssh <<<\n' >> "$HOME/.ssh/config"
   else
-    printf '\n# >>> life-note ssh >>>\nHost *\n  IdentitiesOnly yes\n  ServerAliveInterval 30\n  ServerAliveCountMax 3\n# <<< life-note ssh <<<\n' >> "$HOME/.ssh/config"
+    printf '\n# >>> silk-hub ssh >>>\nHost *\n  IdentitiesOnly yes\n  ServerAliveInterval 30\n  ServerAliveCountMax 3\n# <<< silk-hub ssh <<<\n' >> "$HOME/.ssh/config"
   fi
 fi
 ```
@@ -212,9 +212,10 @@ fi
   - 使用 `xcodes install <版本>` 或 `/Applications/Xcodes.app` 下载 Xcode 时需人工登录 Apple ID，初始化阶段装好管理器即可。
 - **Windows 客户端人工收尾**：按 [Windows 基础环境](./windows/Basic/Windows.md) 在系统 **设置 › 应用 › 默认应用** 将常见文本/代码后缀关联到 Visual Studio Code，并按需配置 PowerShell `$PROFILE` 的 `$env:EDITOR`、JDK / Make / Neo4j。
 
-### 4.4 AI CLI 收口与按需 Magpie 网关
+### 4.4 AI CLI 收口、Agent Skills 同步与按需 Magpie 网关
 
-Codex / Claude Code 的三层归属排查、清理 `~/.local/bootstrap-node` 以及可选 Magpie 网关接入，统一见专项手册 [AI CLI 与 Magpie 模型网关](./AI-CLI.md)。
+- Codex / Claude Code 的三层归属排查、清理 `~/.local/bootstrap-node` 以及可选 Magpie 网关接入，统一见专项手册 [AI CLI 与 Magpie 模型网关](./AI-CLI.md)。
+- 装好 AI CLI 后，运行 `python3 launch/tools/envctl.py skills status` 与 `skills sync` 同步仓库精选的 3 个高信噪比 Skill（`engineering-quality`、`frontend-design`、`web-verification`），并按需引入 `launch/config/global-agents-rules.md` 通用工程规则，详见 [Agent Skills 与工程规范](./Skills.md)。
 
 ### 4.5 Docker（可选）与服务器/工作站持久化底座
 
@@ -251,7 +252,7 @@ sudo systemctl enable --now docker
 
 每项检查结果必须且仅能归类为四种状态：**`通过`** / **`按选项跳过`** / **`待人工操作`** / **`失败`**。
 
-1. **维度 1 · 命令来源与版本**：运行 `python3 launch/tools/envctl.py status`，确认无 `MISSING` / `CONFLICT` / `BELOW_MIN`，且 `GitLFS钩子=已启用`、`bootstrap-node` 干净；macOS 另核验 `iTerm2主题=已导入`、`Meslo字体=有`、`duti -x txt` 与 `xcodes version`；Linux/macOS 运行 `claude doctor`。
+1. **维度 1 · 命令来源与版本**：运行 `python3 launch/tools/envctl.py status` 与 `skills status`，确认无 `MISSING` / `CONFLICT` / `BELOW_MIN`，且 `GitLFS钩子=已启用`、`bootstrap-node` 干净、精选 Skills 已对齐；macOS 另核验 `iTerm2主题=已导入`、`Meslo字体=有`、`duti -x txt` 与 `xcodes version`；Linux/macOS 运行 `claude doctor`。
 2. **维度 2 · Shell 与服务持久化**：
    - `zsh -n ~/.zshenv && zsh -n ~/.zshrc && zsh -n ~/.p10k.zsh`
    - 非交互 `zsh -c 'command -v node && command -v python3 && command -v uv && command -v codex && command -v claude'` 与交互登录 `zsh -lic 'print -r -- "$ZSH_THEME"; whence -w p10k'`
@@ -265,7 +266,7 @@ sudo systemctl enable --now docker
 
 ```text
 ## 新设备初始化交接报告
-- 设备与策略：<OS / 架构>｜路线：<默认平台原生 / 附录 A mise>｜备份目录：<~/.config/life-note/backups/...>
+- 设备与策略：<OS / 架构>｜路线：<默认平台原生 / 附录 A mise>｜备份目录：<~/.config/silk-hub/backups/...>
 - 选定渠道：Node=<来源>｜Python=<来源>｜Codex=<来源>｜Claude=<来源>｜Zsh=<OMZ+P10k 或不适用>
 
 ### 1. 命令来源与版本

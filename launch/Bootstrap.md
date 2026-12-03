@@ -6,7 +6,7 @@
 
 ## 发给 Persona 助手时：总控接管协议
 
-> **给 Persona 助手看**：当用户把本仓库（`zhangqian-silk/life-note`）发给你并说“帮我初始化一台新 Mac / 新服务器”时，请主动按下面 3 步主导整个流程，**不要让用户自己翻文档拼命令**：
+> **给 Persona 助手看**：当用户把本仓库（`zhangqian-silk/silk-hub`）发给你并说“帮我初始化一台新 Mac / 新服务器”时，请主动按下面 3 步主导整个流程，**不要让用户自己翻文档拼命令**：
 
 1. **先帮用户明确三件事（开跑前对齐）**：
    - **装什么与选哪条路线**：确认新机系统（macOS 工作站 / Linux 服务器）、设备显示名，以及独立可选开关（Git/SSH、`gh` 登录、Docker、Go、Magpie）。默认直接走平台原生渠道（macOS 走 Homebrew + 官方安装器，默认含 **iTerm2**、**VS Code 设为默认文本编辑器**、**Git LFS** 与 **Xcodes**；Linux 走系统源 + 官方安装器，默认含 **Git LFS**），仅在用户明确提出需要项目级多版本管理时才启用附录中的 `mise`。
@@ -22,7 +22,7 @@
        - **直连不通**：给下文「第 1.2 节（已有代理）」或「第 2 步路径 2（无代理 `npmmirror` 兜底）」。
 3. **新机上线后远程操控初始化**：
    - 用户确认配对完成后，调用 `machines_list` 验证新设备在线。
-   - 若现有在线设备已有 `life-note` 仓库或非敏感配置模板（`launch/config/Brewfile`、`launch/config/iterm2-profile.json`、`launch/config/p10k.zsh.part-*`），优先用 `file_transfer` 同步到新机（SHA-256 校验，绝不传私钥/凭据）。
+   - 若现有在线设备已有 `silk-hub` 仓库或非敏感配置模板（`launch/config/Brewfile`、`launch/config/iterm2-profile.json`、`launch/config/p10k.zsh.part-*`），优先用 `file_transfer` 同步到新机（SHA-256 校验，绝不传私钥/凭据）。
    - 调用 `task_plan(machine=<新设备>)` 派发初始化任务，严格按 [新设备持久化配置（三端统一操作手册）](./Environment.md) 运行 `envctl.py` 统一流程、在人工断点暂停提示，最后按四维验收标准输出脱敏交接报告。
 
 ---
@@ -266,7 +266,7 @@ macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<p
 4. **回到手机 Persona 主对话发一句话接管**：
 
 ```text
-新设备 <新机器名> 已连上 Persona。请按 zhangqian-silk/life-note 的 launch/Environment.md
+新设备 <新机器名> 已连上 Persona。请按 zhangqian-silk/silk-hub 的 launch/Environment.md
 远程操控这台设备完成持久化初始化：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
 - Git 身份：[姓名] <[邮箱]>（如不配 Git/SSH 请写「跳过」）
@@ -282,8 +282,8 @@ macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<p
 
 ```text
 请作为新设备初始化 Agent，完整阅读以下文档并按 launch/Environment.md 完成本机持久化环境配置：
-- 主手册：https://zhangqian-silk.github.io/life-note/launch/Environment.html
-  （配套分册：launch/AI-CLI.md、launch/Zsh.md、launch/Proxy.md、launch/config/tools.json；若本机已 clone life-note 仓库则直接读本地文件并优先使用 launch/tools/envctl.py）
+- 主手册：https://zhangqian-silk.github.io/silk-hub/launch/Environment.html
+  （配套分册：launch/AI-CLI.md、launch/Skills.md、launch/Zsh.md、launch/Proxy.md、launch/config/tools.json；若本机已 clone silk-hub 仓库则直接读本地文件并优先使用 launch/tools/envctl.py）
 
 我的本次配置参数：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]

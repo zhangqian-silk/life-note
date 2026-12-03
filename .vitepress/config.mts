@@ -1,18 +1,20 @@
 import { defineConfig } from 'vitepress'
 
-const repository = 'https://github.com/zhangqian-silk/life-note'
+const repository = 'https://github.com/zhangqian-silk/silk-hub'
 
 export default defineConfig({
-  title: 'Life Note',
+  title: 'Silk Hub',
   description: '旅行、生活、开发环境与兴趣学习的个人知识库',
   lang: 'zh-CN',
-  base: '/life-note/',
+  base: '/silk-hub/',
   lastUpdated: true,
   srcExclude: [
     'README.md',
     'agent.md',
     'travel/_prompt.md',
-    'docs/**/*.md'
+    'docs/**/*.md',
+    'launch/skills/**/*.md',
+    'launch/config/**/*.md'
   ],
   head: [
     ['meta', { name: 'theme-color', content: '#3451b2' }],
@@ -56,6 +58,7 @@ export default defineConfig({
             { text: '新机冷启动（人工直接复制）', link: '/launch/Bootstrap' },
             { text: '持久化环境配置（三端统一）', link: '/launch/Environment' },
             { text: 'AI CLI 与 Magpie 网关', link: '/launch/AI-CLI' },
+            { text: 'Agent Skills 与工程规范', link: '/launch/Skills' },
             { text: 'Zsh 与终端外观', link: '/launch/Zsh' },
             { text: '代理软件与订阅配置', link: '/launch/Proxy' }
           ]

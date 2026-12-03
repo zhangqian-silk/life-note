@@ -220,6 +220,64 @@ class EnvctlTests(unittest.TestCase):
                 "npm-global",
             )
 
+    def test_curated_skills_quality_gate(self):
+        skills_dir = ROOT / "launch" / "skills"
+        catalog = envctl.list_catalog_skills(skills_dir)
+        self.assertEqual(set(catalog.keys()), {"engineering-quality", "frontend-design", "web-verification"})
+        for name, skill_path in catalog.items():
+            skill_md = (skill_path / "SKILL.md").read_text(encoding="utf-8")
+            lines = skill_md.splitlines()
+            self.assertLessEqual(len(lines), 120, f"{name}/SKILL.md exceeds lean 120-line budget")
+            self.assertTrue(skill_md.startswith("---\n"), f"{name}/SKILL.md missing YAML frontmatter")
+            self.assertIn(f"name: {name}\n", skill_md)
+            self.assertIn("description:", skill_md)
+            total_bytes = sum(p.stat().st_size for p in skill_path.rglob("*") if p.is_file())
+            self.assertLessEqual(total_bytes, 64 * 1024, f"{name} exceeds 64KB bloat budget")
+        helper = skills_dir / "web-verification" / "scripts" / "with_server.py"
+        self.assertTrue(helper.is_file())
+
+    def test_skills_inspect_and_sync_preserves_extras(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            codex_dir = root / ".codex" / "skills"
+            codex_dir.mkdir(parents=True)
+            # Simulate an outdated skill, a legacy extra skill, and a hidden .system directory
+            old_eq = codex_dir / "engineering-quality"
+            old_eq.mkdir()
+            (old_eq / "SKILL.md").write_text("old version\n", encoding="utf-8")
+            legacy = codex_dir / "doc-coauthoring"
+            legacy.mkdir()
+            (legacy / "SKILL.md").write_text("legacy\n", encoding="utf-8")
+            hidden = codex_dir / ".system"
+            hidden.mkdir()
+            (hidden / "meta.txt").write_text("internal\n", encoding="utf-8")
+
+            targets = {"codex": codex_dir, "claude": root / ".claude" / "skills"}
+            before = envctl.inspect_skills(envctl.DEFAULT_SKILLS_DIR, targets=targets, home=root)
+            self.assertEqual([t["target"] for t in before["targets"]], ["codex"])
+            states = {s["name"]: s["status"] for s in before["targets"][0]["skills"]}
+            self.assertEqual(states["engineering-quality"], "outdated")
+            self.assertEqual(states["frontend-design"], "missing")
+            self.assertEqual(states["web-verification"], "missing")
+            self.assertEqual(before["targets"][0]["extra"], ["doc-coauthoring"])
+
+            rc = envctl.run_skills_sync(
+                envctl.DEFAULT_SKILLS_DIR,
+                only_targets=["codex"],
+                only_skills=None,
+                dry_run=False,
+                assume_yes=True,
+                targets_override=targets,
+                home=root,
+            )
+            self.assertEqual(rc, 0)
+            after = envctl.inspect_skills(envctl.DEFAULT_SKILLS_DIR, targets=targets, home=root)
+            after_states = {s["name"]: s["status"] for s in after["targets"][0]["skills"]}
+            self.assertTrue(all(v == "synced" for v in after_states.values()))
+            # Legacy extra skill and hidden .system must never be deleted automatically
+            self.assertTrue((legacy / "SKILL.md").is_file())
+            self.assertTrue((hidden / "meta.txt").is_file())
+
     def test_upgrade_blocks_on_conflict(self):
         fake_snap = {
             "host": {"os": "macos", "distro": "macOS 15", "pkg_manager": "brew"},

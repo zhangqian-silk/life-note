@@ -25,7 +25,7 @@
 │   ├── bin/                     # 官方原生安装器入口（claude、Linux codex、uv、zoxide、magpie）
 │   └── share/pnpm/              # Linux 独立版 pnpm（macOS 默认在 Homebrew）
 ├── .fzf/bin/                    # 仅 Linux 官方 Git 版 fzf 存在
-├── .config/life-note/proxy.env  # 仅启用代理时存在
+├── .config/silk-hub/proxy.env  # 仅启用代理时存在
 ├── .zshenv                      # 非交互与交互 Shell 均读取（承载基础 PATH）
 ├── .zprofile                    # 登录 Shell 读取（macOS 承载 brew shellenv）
 ├── .zshrc                       # 交互 Shell 主题、插件与工具集成
@@ -177,7 +177,7 @@ grep -nEi \
 
 迁移原则：
 
-- 代理变量统一收敛到 `~/.config/life-note/proxy.env`（仅在需要代理时存在）。
+- 代理变量统一收敛到 `~/.config/silk-hub/proxy.env`（仅在需要代理时存在）。
 - 已有且决定**继续复用**的版本管理器（如旧机上的 `nvm`、`pyenv`、`conda`、`rustup`）保留其初始化块；若已切换为平台默认渠道，避免保留冲突的旧 PATH。
 - 机器特有的别名、函数和变量放到 `.zshrc` 的 `Local environment` 区域。
 
@@ -195,10 +195,10 @@ Zsh 三个启动文件的分工：
 
 ```shell
 touch "$HOME/.zshenv"
-if ! grep -q '# >>> life-note path >>>' "$HOME/.zshenv"; then
+if ! grep -q '# >>> silk-hub path >>>' "$HOME/.zshenv"; then
 cat >> "$HOME/.zshenv" <<'EOF_ZSHENV_DEFAULT'
 
-# >>> life-note path >>>
+# >>> silk-hub path >>>
 export PNPM_HOME="$HOME/.local/share/pnpm"
 typeset -U path
 _ln_paths=(
@@ -227,7 +227,7 @@ fi
 path=($_ln_paths $path)
 unset _ln_paths
 export PATH
-# <<< life-note path <<<
+# <<< silk-hub path <<<
 EOF_ZSHENV_DEFAULT
 fi
 ```
@@ -322,7 +322,7 @@ elif [[ -z "${EDITOR:-}" ]]; then
 fi
 
 # ----- Local environment migrated from previous shell -----
-[[ -r "$HOME/.config/life-note/proxy.env" ]] && source "$HOME/.config/life-note/proxy.env"
+[[ -r "$HOME/.config/silk-hub/proxy.env" ]] && source "$HOME/.config/silk-hub/proxy.env"
 # Put host-specific settings from ~/.bashrc, ~/.bash_profile, ~/.profile and
 # /etc/profile.d/*.sh here. Keep values consistent with the previous shell.
 
@@ -340,7 +340,7 @@ command -v zoxide &>/dev/null && eval "$(zoxide init zsh)"
 
 如果本机按 [Environment.md 附录 A](./Environment.md#附录-a-可选多版本管理方案-mise) 启用了 `mise` 多版本管理，只需做两处增量调整（无需改动其他 Zsh 配置）：
 
-1. 在 `~/.zshenv` 的 `# >>> life-note path >>>` 块中，将 `"$HOME/.local/share/mise/shims"` 置于 `"$HOME/.local/bin"` 之后、Homebrew 之前（且移除不再需要的 `opt/node@24/bin` 与 `opt/python@3.12/libexec/bin`），确保非交互 Shell 命中 `mise` 管理的版本。
+1. 在 `~/.zshenv` 的 `# >>> silk-hub path >>>` 块中，将 `"$HOME/.local/share/mise/shims"` 置于 `"$HOME/.local/bin"` 之后、Homebrew 之前（且移除不再需要的 `opt/node@24/bin` 与 `opt/python@3.12/libexec/bin`），确保非交互 Shell 命中 `mise` 管理的版本。
 2. 在 `~/.zshrc` 的 `source "$ZSH/oh-my-zsh.sh"` 之后追加：
 
 ```shell
@@ -412,7 +412,7 @@ iTerm2（macOS 推荐终端）自动对齐字体与深色主题（避免默认 `
 
 ```shell
 mkdir -p "$HOME/Library/Application Support/iTerm2/DynamicProfiles"
-cp launch/config/iterm2-profile.json "$HOME/Library/Application Support/iTerm2/DynamicProfiles/life-note.json"
+cp launch/config/iterm2-profile.json "$HOME/Library/Application Support/iTerm2/DynamicProfiles/silk-hub.json"
 defaults write com.googlecode.iterm2 "Default Bookmark Guid" -string "5F3A7B10-8C4E-4A92-B6E1-202612030001"
 defaults write com.googlecode.iterm2 TabStyleWithAutomaticOption -int 5
 ```

@@ -32,13 +32,13 @@ git config --global core.editor "code --wait"
 if (!(Test-Path -Path $PROFILE)) {
   New-Item -ItemType File -Path $PROFILE -Force | Out-Null
 }
-if (-not (Select-String -Path $PROFILE -Pattern '# >>> life-note editor >>>' -Quiet)) {
+if (-not (Select-String -Path $PROFILE -Pattern '# >>> silk-hub editor >>>' -Quiet)) {
   Add-Content -Path $PROFILE -Value @'
 
-# >>> life-note editor >>>
+# >>> silk-hub editor >>>
 $env:EDITOR = "code --wait"
 $env:VISUAL = "code --wait"
-# <<< life-note editor <<<
+# <<< silk-hub editor <<<
 '@
 }
 ```
