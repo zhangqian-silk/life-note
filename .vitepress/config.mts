@@ -54,7 +54,7 @@ export default defineConfig({
           text: 'Linux / macOS',
           items: [
             { text: '新机冷启动（人工直接复制）', link: '/launch/Bootstrap' },
-            { text: '持久化环境配置（Agent 手册）', link: '/launch/Environment' },
+            { text: '持久化环境配置（架构与执行）', link: '/launch/Environment' },
             { text: '代理软件与订阅配置', link: '/launch/Proxy' },
             { text: 'Zsh 配套环境', link: '/launch/Zsh' }
           ]
