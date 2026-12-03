@@ -1,6 +1,6 @@
 # 新设备持久化配置（Agent 执行手册）
 
-> **还没跑起引导 Agent？** 请先看上一页 [新机冷启动（人工直接复制执行）](./Bootstrap.md)，3 分钟装好 Claude Code / Codex（或接入 Persona Link），再把本页交给 Agent 执行。Windows 原生环境见 [Windows 专区](./windows/index.md)。
+> **还没把新机连上 Persona 或还没跑起引导 Agent？** 请先看上一页 [新机冷启动（人工直接复制执行）](./Bootstrap.md)——里面包含给 Persona 助手的总控接入指引，以及纯净系统 3 分钟冷启动命令。Windows 原生环境见 [Windows 专区](./windows/index.md)。
 
 本手册同时面向**执行任务的 Agent** 和**审阅/排查的机主本人**：
 
@@ -26,7 +26,7 @@
 |---|---|---|
 |**1. 探测与备份**|识别系统/架构/网络现状，将旧配置备份到仓库外|仅确认缺省参数（Git 身份、网络模式等）|
 |**2. OS 底座工具**|安装 `zsh`、`git`、`tmux`、编译链、Homebrew（Mac）|可能需要输入 `sudo` 密码 / 点选 Xcode 弹窗|
-|**3. 网络与代理**|按需配置 Clash Verge Rev / Mihomo 或持久化已有代理|需要提供订阅链接或在桌面端导入订阅|
+|**3. 网络探测与按需代理**|先实测 GitHub / Google / OpenAI / Anthropic 连通性；**直连全通则直接跳过代理配置**|仅在直连不通且需装代理时提供订阅或代理地址|
 |**4. Git 与 SSH**|设置提交身份、全局忽略、`ed25519` 密钥与保活|需要设置密钥口令并登记公钥到 Git 服务|
 |**5. `mise` 与 Zsh**|一条 `mise install` 拉齐运行时与 CLI，配好 Zsh 生态|全自动（字体在显示终端的电脑设置）|
 |**6. 原生 Claude 与收口**|安装原生版 Claude Code，清理冷启动临时 Node，`gh` 登录|`gh auth login` 需浏览器确认|
@@ -55,13 +55,15 @@
 |---|---|---|
 |系统、架构、普通用户名、`sudo` 可用性|自动匹配命令分支|本机检测|
 |`DEVICE_ROLE`（macOS 工作站 / Linux 服务器）|决定桌面工具 vs 服务端持久化项|用户指定或按系统判断|
-|`NETWORK_MODE`（订阅代理 / 已有代理 / 无代理镜像）|决定第 3 节路径与镜像变量|本机检测 + 用户确认|
+|`NETWORK_MODE`（`direct` 直连 / `existing_proxy` 已有代理 / `subscription` 订阅客户端 / `mirror` 无代理镜像）|决定第 3 节是否跳过代理以及后续镜像变量|由第 1 节探针自动判定，直连全通默认 `direct`|
 |`GIT_USER_NAME`、`GIT_USER_EMAIL`|Git 提交身份|优先保留已有值，缺失问用户|
 |`PROXY_SUBSCRIPTION_URL`、内部直连域名、内部 CA（如需）|配置代理客户端与 `NO_PROXY`|用户通过安全渠道提供|
 |可选组件（Docker / Go / Magpie 模式）|避免轻量设备装冗余软件|默认 Docker=是、Go=按需、Magpie=本机新建|
 |Provider 来源与双 CLI 默认模型 ID|第 9 节接入与绑定|从 `magpie models` 实际列表选取|
 
-### 只读探测命令
+### 只读探测与外网连通性检查
+
+先检查系统、已有工具、冷启动状态，并**实测 GitHub / Google / OpenAI / Anthropic 连通性**（API 端点返回非 `000` 状态码即视为网络可达）：
 
 ```bash
 uname -s
@@ -74,6 +76,24 @@ printf 'PROXY_ENV=%s\n' "${HTTPS_PROXY:-${https_proxy:-none}}"
 for tool in zsh git git-lfs ssh curl wget tmux tree htop rsync mise node pnpm python3 uv fzf zoxide rg jq gh go docker codex claude magpie; do
   printf '%-10s %s\n' "$tool" "$(command -v "$tool" 2>/dev/null || printf 'missing')"
 done
+ok=0
+for item in \
+  "GitHub|https://github.com" \
+  "Google|https://www.gstatic.com/generate_204" \
+  "OpenAI|https://api.openai.com/v1/models" \
+  "Anthropic|https://api.anthropic.com"
+do
+  name="${item%%|*}"
+  url="${item#*|}"
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 8 "$url" 2>/dev/null || printf '000')"
+  if [ "$code" != "000" ]; then
+    printf '[NET OK]   %-10s (HTTP %s)\n' "$name" "$code"
+    ok=$((ok + 1))
+  else
+    printf '[NET FAIL] %-10s (unreachable)\n' "$name"
+  fi
+done
+printf 'NET_REACHABLE=%d/4\n' "$ok"
 ```
 
 ### 仓库外配置备份
@@ -158,17 +178,18 @@ brew install git git-lfs wget tmux tree htop rsync pkgconf
 
 ---
 
-## 3. 配置网络与代理持久化
+## 3. 网络探测与按需代理配置
 
-> **本节目标**：把外网访问和内网直连规则一次性配稳，确保后续 `mise`、Oh My Zsh、Docker 和 Magpie 都能稳定联网。 ｜ **人工配合**：提供订阅链接，或在桌面端确认导入订阅。
+> **本节目标**：先看第 1 节的外网实测结果——**如果 GitHub、Google、OpenAI、Anthropic 已经全部直连可达，直接跳过代理配置**；只有确实访问受限时，才按需配置代理或国内镜像。 ｜ **人工配合**：直连可达时**无需任何操作**；仅在需要装订阅代理时提供订阅链接。
 
-按当前设备的 `NETWORK_MODE` 三选一执行，详细步骤见 [代理软件与订阅配置](./Proxy.md)：
+按第 1 节 `NET_REACHABLE` 探测结果自动分流：
 
-- **模式 A（部署订阅代理，推荐）**：macOS / Linux 桌面安装 Clash Verge Rev，Linux 服务器安装 Mihomo + `systemd --user`，导入用户订阅并验收节点。
-- **模式 B（复用已有代理地址）**：直接按 [Proxy.md 第 3 节](./Proxy.md#_3-连接终端、后台服务、magpie-与-docker) 将已有代理地址写入 `~/.config/life-note/proxy.env`（及 Linux 的 `~/.config/environment.d/`）。
-- **模式 C（暂时无代理）**：跳过代理客户端，后续在 `mise`、Node、`uv` 步骤显式开启国内镜像，将强依赖 GitHub Releases 的工具记录在待办中，待网络就绪后补装。
+- **模式 A（`direct`，`4/4` 全部可达且无额外代理需求）**：**直接跳过 [Proxy.md](./Proxy.md)**——不安装 Clash Verge Rev / Mihomo，不写 `~/.config/life-note/proxy.env`、`environment.d`、Docker 代理和 Magpie 代理，直接进入本文第 4 节。（若本机是通过已有系统代理才达到 `4/4`，按原样保留已有配置即可。）
+- **模式 B（存在不可达项，但用户有现成代理地址）**：按 [Proxy.md 第 3 节](./Proxy.md#_3-连接终端、后台服务、magpie-与-docker) 将已有代理地址持久化到 `~/.config/life-note/proxy.env`（及 Linux 的 `~/.config/environment.d/`），然后重跑外网探测确认 `4/4`。
+- **模式 C（存在不可达项，需要安装订阅代理）**：按 [代理软件与订阅配置](./Proxy.md) 部署桌面 Clash Verge Rev 或 Linux 服务器 Mihomo + `systemd --user`，导入订阅并验收节点。
+- **模式 D（暂时无代理）**：跳过代理客户端，后续在 `mise`、Node、`uv` 步骤显式开启国内镜像，将强依赖外网的工具记录在待办中。
 
-完成后返回本文第 4 节。
+完成后继续本文第 4 节。
 
 ---
 
@@ -391,7 +412,7 @@ sudo dnf install -y docker-ce docker-ce-cli containerd.io \
 sudo systemctl enable --now docker
 ```
 
-Linux 安装后先按 [Proxy.md 的 Linux Docker 代理配置](./Proxy.md#linux-docker-engine) 设置服务代理，再执行 `sudo docker compose version` 与 `sudo docker run --rm hello-world`。默认通过 `sudo docker` 使用；若需免 sudo 按 [Linux post-install](https://docs.docker.com/engine/install/linux-postinstall/) 加入 `docker` 组，绝不放宽 socket 权限。
+Linux 安装后：如第 3 节启用了代理，先按 [Proxy.md 的 Linux Docker 代理配置](./Proxy.md#linux-docker-engine) 设置服务代理（直连 `direct` 模式可跳过）；再执行 `sudo docker compose version` 与 `sudo docker run --rm hello-world`。默认通过 `sudo docker` 使用；若需免 sudo 按 [Linux post-install](https://docs.docker.com/engine/install/linux-postinstall/) 加入 `docker` 组，绝不放宽 socket 权限。
 
 #### macOS：Docker Desktop
 
@@ -400,7 +421,7 @@ brew install --cask docker-desktop
 open -a Docker
 ```
 
-首次启动完成后，按 [macOS Docker Desktop 代理配置](./Proxy.md#macos-docker-desktop) 启用系统代理，再验证：
+首次启动完成后，若第 3 节启用了代理再按 [macOS Docker Desktop 代理配置](./Proxy.md#macos-docker-desktop) 启用系统代理（直连模式跳过），然后验证：
 
 ```bash
 docker version
@@ -499,7 +520,7 @@ magpie daemon status
 curl --noproxy '*' -fsS http://127.0.0.1:3425/
 ```
 
-安装后先按 [Proxy.md 的 Magpie 后台服务配置](./Proxy.md#magpie-后台服务) 配置本机代理，再添加 provider。网关默认 `127.0.0.1:3425`，Web 默认 `3430`；使用 `magpie daemon status` 输出的实际登录链接，切勿将带 key 的 URL 写入仓库或报告。
+安装后：如第 3 节启用了代理，先按 [Proxy.md 的 Magpie 后台服务配置](./Proxy.md#magpie-后台服务) 配置本机代理（直连 `direct` 模式跳过），再添加 provider。网关默认 `127.0.0.1:3425`，Web 默认 `3430`；使用 `magpie daemon status` 输出的实际登录链接，切勿将带 key 的 URL 写入仓库或报告。
 
 ### 9.2 接入 Provider（三选一）
 
@@ -596,7 +617,7 @@ magpie model suffix claude own
 
 ### 10.1 整机端到端验收
 
-先分别确认 [代理验收](./Proxy.md#_4-验收与交接) 与 [Zsh 验收](./Zsh.md#_11-验证) 通过，再在新登录的 Zsh 中核对整套工具链、路径唯一性与持久化状态：
+先确认 [Zsh 验收](./Zsh.md#_11-验证) 通过（若第 3 节启用了代理，同步完成 [代理验收](./Proxy.md#_4-验收与交接)），再在新登录的 Zsh 中核对整套工具链、路径唯一性与持久化状态：
 
 ```bash
 zsh -lic 'mise doctor; mise ls; zsh --version; git --version; tmux -V; gh --version | head -n 1; fzf --version; zoxide --version; rg --version | head -n 1; jq --version; python3 --version; uv --version; node --version; pnpm --version; codex --version; claude --version; magpie --version'

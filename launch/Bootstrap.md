@@ -1,26 +1,77 @@
 # 新机冷启动（人工直接复制执行）
 
-> **适用对象**：刚拿到一台**全新 macOS 电脑或 Linux 服务器**的机主本人。
+> **适用对象**：刚拿到一台**全新 macOS 电脑或 Linux 服务器**的机主本人，或收到本仓库并准备引导新机接入的 **Persona 助手**。
 >
-> **目标**：3 分钟内在纯净系统上拉起第一个引导 Agent（支持**无代理国内直连**或**已有代理**），然后直接交由本机 Agent 或你的 **Persona 主对话**接管后续全部持久化配置。Windows 原生环境见 [Windows 专区](./windows/index.md)。
+> **目标**：先 5 秒探测外网是否直连（能直连就完全跳过代理），再在 3 分钟内拉起引导 Agent（支持无代理镜像或官方原生安装），或接入已有 **Persona Hub** 由主对话远程操控完成后续全部初始化。Windows 原生环境见 [Windows 专区](./windows/index.md)。
+
+## 发给 Persona 助手时：总控接管协议
+
+> **给 Persona 助手看**：当用户把本仓库（`zhangqian-silk/life-note`）发给你并说“帮我初始化一台新 Mac / 新服务器”时，请主动按下面 3 步主导整个流程，**不要让用户自己去翻文档拼命令**：
+
+1. **确认基础信息**：向用户确认新设备系统（macOS / Linux 服务器）与期望设备名（如 `mac-studio` / `dev-server`）。
+2. **直接给出当前 Hub 的接入命令与极简引导步骤**：
+   - **获取当前 Hub 配对命令**（二选一）：
+     - 若你所在环境可直接操作当前主 Hub 且经用户确认，运行 `personad hub pair --machine <设备id> --add --name "<显示名>"` 获取配对链接，并替用户拼好对应系统的安装命令；
+     - 否则直接提示用户打开当前 Persona Web 端的 **Machines › Add Computer**，选择系统后一键复制配对命令（Linux 用 `install.sh --node --pair '<pairing link>'`；macOS 用 Persona Link 菜单栏 App 或同款 `--node --pair`），并在配对后点击 **This is my computer（这是我的电脑）**。
+   - **同步给出最小引导 Agent 前置**（关键：Persona 节点在远端通过拉起该机上的 Coding Agent 执行任务，本身不裸跑 Shell）：
+     - 先让用户在新机执行下文「第 1 步」的 5 秒外网探测（测 GitHub / Google / OpenAI / Anthropic）：
+       - **4/4 直连可用**：直接给 1 行原生安装 `curl -fsSL https://claude.ai/install.sh | bash` + API Key（或登录），**全程无需配代理**；
+       - **直连不通**：给下文「第 1.2 节（已有代理）」或「第 2 步路径 2（无代理 `npmmirror` 兜底）」。
+3. **新机上线后由你远程操控初始化**：
+   - 用户确认新机配对完成后，调用 `machines_list` 验证新设备在线。
+   - 若现有在线设备已有 `life-note` 仓库或非敏感配置模板（`launch/config/mise.toml`、`launch/config/p10k.zsh.part-*`），优先用 `file_transfer` 同步到新机（自动校验 SHA-256，不传私钥/凭据）。
+   - 调用 `task_plan(machine=<新设备>)` 派发初始化任务，严格按 [新设备持久化配置（Agent 执行手册）](./Environment.md) 自动执行：先做外网直连探测（可直连则自动跳过代理安装），再完成 `mise` 工具链、Zsh、原生 CLI、持久化底座与 Magpie 验收，遇到 `sudo`/登录/密钥再向用户发卡片确认。
+
+---
 
 ## 冷启动全景：3 种入口怎么选？
 
 |方式|适用场景|人工操作量|后续怎么推进|
 |---|---|---|---|
-|**方式 A：本机直装 Claude Code**（无代理推荐）|全新电脑，暂时没有代理，手头有 DeepSeek 等国内 Anthropic 兼容 API Key（或官方 Key）|复制 3 段命令，约 3 分钟|直接在终端把交接指令发给 `claude`|
-|**方式 B：本机直装 Codex CLI**|已有代理 + OpenAI API Key，或有支持 OpenAI Responses API 的直连网关|复制 3 段命令，约 3 分钟|直接在终端把交接指令发给 `codex`|
-|**方式 C：接入 Persona 远程接管**|你已在手机/现有机器上使用 Persona，希望由主对话远程传配置并全程督办初始化|完成引导 Agent 后，再跑 1 行 Persona 配对命令|合上新机终端，在手机 Persona 主对话发一句话接管|
+|**方式 A：接入 Persona 远程接管**（已有 Persona 首选）|已在手机/现有机器使用 Persona，想直接让助手远程操控新机安装|装好引导 Agent + 跑 1 行 Persona 配对命令|回到手机 Persona 主对话，由助手自动传配置并远程完成安装|
+|**方式 B：本机直装 Claude Code**（无代理单机推荐）|独立新机，无代理但手头有 DeepSeek 等国内 Anthropic 兼容 Key（或直连官方 Key）|复制 2–3 段命令，约 3 分钟|在终端把交接指令发给 `claude`|
+|**方式 C：本机直装 Codex CLI**|外网直连 / 有代理 + OpenAI API Key，或有 Responses API 兼容网关|复制 2–3 段命令，约 3 分钟|在终端把交接指令发给 `codex`|
 
-> 极简 Linux 容器如果连 `curl` 或 `tar` 都没有，先补装基础命令：Ubuntu / Debian 执行 `sudo apt-get update && sudo apt-get install -y curl ca-certificates tar`，Fedora 执行 `sudo dnf install -y curl ca-certificates tar`。macOS 原生自带 `curl` 与 `tar`。
+> 极简 Linux 容器如缺少 `curl` 或 `tar`，先补装：Ubuntu / Debian 执行 `sudo apt-get update && sudo apt-get install -y curl ca-certificates tar`，Fedora 执行 `sudo dnf install -y curl ca-certificates tar`。macOS 原生自带 `curl` 与 `tar`。
 >
 > 本文所有命令同时兼容 macOS 默认 `zsh` 与 Linux 默认 `bash`，可直接复制执行。
 
 ---
 
-## 第 1 步（可选）：已有代理时配置终端代理环境变量
+## 第 1 步：5 秒检测外网直连状态（决定是否需要代理）
 
-如果你手头已经有可用代理（局域网代理网关、SSH 转发端口、或本机已开的 Clash 端口），先在当前终端导出代理变量；**当前没有代理请直接跳过本步，进入第 2 步的路径 2**。
+先测试当前网络能否直接访问 **GitHub、Google、OpenAI、Anthropic**（API 端点返回 `401`/`403`/`404`/`200` 均表示网络可达，`000` 或超时表示不可达）：
+
+```bash
+(
+  ok=0
+  for item in \
+    "GitHub|https://github.com" \
+    "Google|https://www.gstatic.com/generate_204" \
+    "OpenAI|https://api.openai.com/v1/models" \
+    "Anthropic|https://api.anthropic.com"
+  do
+    name="${item%%|*}"
+    url="${item#*|}"
+    code="$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 8 "$url" 2>/dev/null || printf '000')"
+    if [ "$code" != "000" ]; then
+      printf '[OK]   %-10s (HTTP %s)\n' "$name" "$code"
+      ok=$((ok + 1))
+    else
+      printf '[FAIL] %-10s (unreachable)\n' "$name"
+    fi
+  done
+  printf '可达数: %d/4\n' "$ok"
+)
+```
+
+按探测结果分流：
+
+- **结果 `4/4` 全部 `[OK]`**：当前网络已可直接访问外网，**无需配置任何代理**，直接跳过下面的 1.2 节，进入**第 2 步的路径 1**。
+- **有 `[FAIL]` 且手头已有可用代理**（局域网网关 / SSH 转发 / 本机 Clash 端口）：执行下方 1.2 节导出代理环境变量，复测通过后进入**第 2 步的路径 1**。
+- **有 `[FAIL]` 且当前没有任何代理**：直接跳过 1.2 节，进入**第 2 步的路径 2（无代理镜像兜底）**。
+
+### 1.2 （仅直连不通且已有代理时）配置终端代理环境变量
 
 ```bash
 # 按实际地址替换（支持 http://IP:端口 或 socks5h://IP:端口）
@@ -34,7 +85,7 @@ export all_proxy="$SETUP_PROXY_URL"
 export NO_PROXY="localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 export no_proxy="$NO_PROXY"
 
-# 验证代理是否连通
+# 复测连通性
 curl -fsSLI --max-time 8 https://github.com | head -n 1
 ```
 
@@ -44,13 +95,13 @@ curl -fsSLI --max-time 8 https://github.com | head -n 1
 unset SETUP_PROXY_URL HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy
 ```
 
-> 这些变量仅对当前终端生效；后续 Agent 会在 [代理软件与订阅配置](./Proxy.md) 中把代理持久化到 Zsh 与后台服务。
+> 以上变量仅对当前终端生效；如后续确实需要长期代理，Agent 会在 [代理软件与订阅配置](./Proxy.md) 中持久化到 Zsh 与后台服务。
 
 ---
 
-## 第 2 步：安装引导 Agent（按网络条件二选一）
+## 第 2 步：安装引导 Agent（按探测结果二选一）
 
-### 路径 1：已有代理或海外直连（最省事，原生二进制，无需 Node）
+### 路径 1：外网直连可用或已配置代理（最省事，原生二进制，无需 Node）
 
 直接安装官方原生版 Claude Code（独立单二进制，不依赖 Node.js，支持后台自动更新）：
 
@@ -107,13 +158,13 @@ npm install -g --registry="$NPM_BOOTSTRAP_REGISTRY" @openai/codex@latest
 codex --version
 ```
 
-> `~/.local/bootstrap-node` 仅作冷启动兜底；后续 Agent 打通代理并装好正式原生版与 `mise` 后，会自动清理这个临时目录，不留冗余副本。
+> `~/.local/bootstrap-node` 仅作冷启动兜底；后续 Agent 装好正式原生版与 `mise` 后会自动清理，不留冗余副本。
 
 ---
 
 ## 第 3 步：通过 API Key 接入模型
 
-为避免明文密钥进入 Shell 历史，以下模板全部采用无回显交互输入；后续接入 Magpie 后会统一清理这些临时直连变量。
+为避免明文密钥进入 Shell 历史，以下模板全部采用无回显交互输入；后续如接入 Magpie 会统一清理这些临时直连变量。
 
 ### 方式 A1：Claude Code 无代理直连（DeepSeek 等国内 Anthropic 兼容接口）
 
@@ -134,7 +185,7 @@ export ANTHROPIC_AUTH_TOKEN
 claude
 ```
 
-### 方式 A2：Claude Code 官方 Anthropic API Key（需代理或海外直连）
+### 方式 A2：Claude Code 官方 Anthropic API Key（直连可用或已配代理）
 
 ```bash
 printf '请输入 Anthropic API Key（输入时不回显）: '
@@ -144,7 +195,7 @@ export ANTHROPIC_API_KEY
 claude
 ```
 
-### 方式 B1：Codex CLI 官方 OpenAI API Key（需代理或海外直连）
+### 方式 B1：Codex CLI 官方 OpenAI API Key（直连可用或已配代理）
 
 ```bash
 printf '请输入 OpenAI API Key（输入时不回显）: '
@@ -183,67 +234,57 @@ codex
 
 ---
 
-## 第 4 步：交接给 Agent 执行完整初始化（二选一）
+## 第 4 步：交接给 Persona 或本机 Agent（二选一）
 
-引导 Agent 就绪后，你可以选择**在本机终端直接交接**，或者**接入 Persona 由手机主对话远程接管**。
+### 交接方式 1：接入 Persona Hub，由手机主对话远程操控（推荐）
 
-### 交接方式 1：在本机终端直接交给刚启动的 Agent
+把新电脑接入你现有的 **Persona Hub** 后，无需守在新机终端前，可直接由手机 Persona 主对话通过 `file_transfer` 传配置、`task_plan` 远程派单并全程督办验收。
 
-把下面这段指令直接复制发给刚刚打开的 `claude` 或 `codex`（按实际情况填好方括号里的选项）：
-
-```text
-请作为新设备初始化 Agent，完整阅读以下文档并严格按其中第 1–10 节完成本机持久化环境配置：
-- 持久化配置手册：https://zhangqian-silk.github.io/life-note/launch/Environment.html
-  （配套分册：launch/Proxy.md、launch/Zsh.md、launch/config/mise.toml；若本机已 clone life-note 仓库则直接读本地文件）
-
-我的本次配置参数：
-- 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
-- 网络策略：[已有代理环境变量 / 需安装代理软件并导入订阅 / 暂不装代理，先走国内镜像]
-- Git 身份：[姓名] <[邮箱]>
-- 可选组件：Docker=[需要/暂不]，Go=[需要/暂不]，Magpie=[新建本机/恢复备份/复用远端/暂不]
-
-执行要求：
-1. 先做环境探测与仓库外配置备份，向我汇报本机现状和缺省参数确认表，再分阶段推进。
-2. 遇到 sudo、密码、API Key、订阅链接、浏览器登录等人工交互项时停下来明确提示我操作。
-3. 每阶段做实际命令验收，不跳过失败步骤；全部完成后输出脱敏交接报告。
-```
-
-### 交接方式 2：通过 Persona Link 接入主 Hub，由手机主对话远程接管
-
-如果你已经有一套运行中的 **Persona Hub**，可以让现有 Persona 主对话跨设备远程操控新电脑完成初始化，好处是：
-
-- **无需守在新机终端前**：派单、督办、验收和授权确认全部在手机 Persona App 里完成。
-- **配置直接跨机同步**：主对话可通过 Persona 的 `file_transfer`（带 SHA-256 校验，自动拦截私钥/凭据）把现有开发机的 `mise.toml`、`.p10k.zsh` 等非敏感配置直接发到新电脑。
-- **无需 SSH 或公网 IP**：通过 `persona-link` 主动连接（Active 模式）穿透 NAT，安全边界清晰。
-
-> 前置条件：Persona 节点通过拉起目标机上的 Coding Agent 执行任务，因此新机仍需先完成上面的第 2–3 步（确保本机至少有一个可用的 `claude` 或 `codex`，且能在当前终端正常对话）。
-
-1. **在已有 Persona Web 端生成配对命令**：打开 **Machines › Add Computer**，选择目标系统，复制生成的配对链接与安装命令（或在主 Hub 终端执行 `personad hub pair --machine <新机器名> --add`）。
+1. **获取配对命令**：直接让当前 Persona 助手为你生成（或打开 Persona Web 端 **Machines › Add Computer** 选择系统复制配对命令；主 Hub 命令行方式为 `personad hub pair --machine <id> --add --name "<显示名>"`）。
 2. **在新机安装并配对 Persona Link + Node**：
 
 ```bash
-# Linux 服务器（Active 模式，主动连 Hub，穿透 NAT）
+# Linux 服务器（Active 模式，主动连 Hub，穿透 NAT，无需公网 IP 或 SSH）
 curl -fsSL "https://<你的 Persona 站点>/install.sh" | sh -s -- --node --pair '<pairing link>'
 
-# 如该服务器拥有稳定内网/公网地址、希望由 Hub 主动连入，可改用 Passive 模式：
+# 如该服务器拥有稳定地址、希望由 Hub 主动连入，可改用 Passive 模式：
 # curl -fsSL "https://<你的 Persona 站点>/install.sh" | sh -s -- --node --listen :18663
 ```
 
 macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<pairing link>` 完成接入（或同样通过 `--node --pair` 安装 launchd 服务）。
 
-3. **在手机 / 网页端确认设备**：点击 **This is my computer（这是我的电脑）**，确认新设备出现在 Persona 在线电脑列表。
-4. **回到手机 Persona 主对话发送远程接管指令**：
+3. **确认设备**：在手机或网页端点击 **This is my computer（这是我的电脑）**，确认新设备在线。
+4. **回到手机 Persona 主对话发一句话接管**：
 
 ```text
-新设备 <新机器名> 已经连上 Persona。请按 zhangqian-silk/life-note 的 launch/Environment.md
-帮我远程完成这台设备的持久化初始化：
+新设备 <新机器名> 已连上 Persona。请按 zhangqian-silk/life-note 的 launch/Environment.md
+远程操控这台设备完成持久化初始化：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
-- 网络策略：[已有代理 / 装订阅客户端 / 暂不装代理走国内镜像]
 - Git 身份：[姓名] <[邮箱]>
 - 可选组件：Docker=[需要/暂不]，Go=[需要/暂不]，Magpie=[新建/恢复备份/复用远端/暂不]
 
-如现有开发机已有 life-note 仓库或非敏感配置模板（mise.toml、p10k 配置等），
-可直接用 file_transfer 同步过去，再用 task_plan 在 <新机器名> 上派单推进与验收。
+先自动检测 GitHub / Google / OpenAI / Anthropic 是否直连可达（能直连就跳过代理配置）；
+若现有开发机有 mise.toml / p10k 配置模板，可直接用 file_transfer 同步过去，再用 task_plan 推进与验收。
+```
+
+### 交接方式 2：在本机终端直接交给刚启动的 Agent
+
+不经过 Persona 时，直接把下面这段指令发给刚刚打开的 `claude` 或 `codex`：
+
+```text
+请作为新设备初始化 Agent，完整阅读以下文档并按其中第 1–10 节完成本机持久化环境配置：
+- 持久化配置手册：https://zhangqian-silk.github.io/life-note/launch/Environment.html
+  （配套分册：launch/Proxy.md、launch/Zsh.md、launch/config/mise.toml；若本机已 clone life-note 仓库则直接读本地文件）
+
+我的本次配置参数：
+- 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
+- Git 身份：[姓名] <[邮箱]>
+- 可选组件：Docker=[需要/暂不]，Go=[需要/暂不]，Magpie=[新建本机/恢复备份/复用远端/暂不]
+
+执行要求：
+1. 先做环境探测、外网直连检测（GitHub/Google/OpenAI/Anthropic 若全部直连可达则跳过代理配置）与仓库外备份，再分阶段推进。
+2. 遇到 sudo、密码、API Key、订阅链接、浏览器登录等人工交互项时停下来明确提示我操作。
+3. 每阶段做实际命令验收，不跳过失败步骤；全部完成后输出脱敏交接报告。
 ```
 
 ---
