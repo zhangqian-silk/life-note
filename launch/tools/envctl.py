@@ -1,0 +1,909 @@
+#!/usr/bin/env python3
+"""
+envctl - Lightweight local environment observer & official-channel installer/upgrader.
+
+Design goals (high ROI, zero external dependencies):
+- Read-only local inspection of installed tools, command entrypoints, real binary paths,
+  channel ownership, multi-source conflicts, and baseline versions.
+- Clean terminal table, redacted JSON output (for Persona dashboards), and optional
+  local-only read-only web dashboard (127.0.0.1, no background daemon).
+- Official-channel install & upgrade dispatcher that respects each tool's actual channel
+  and fails closed on multi-source conflicts or missing manual approvals.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import http.server
+import json
+import os
+import platform
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+DEFAULT_MANIFEST = SCRIPT_DIR.parent / "config" / "tools.json"
+VERSION_RE = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
+
+NET_ENDPOINTS = [
+    ("GitHub", "https://github.com"),
+    ("Google", "https://www.gstatic.com/generate_204"),
+    ("OpenAI", "https://api.openai.com/v1/models"),
+    ("Anthropic", "https://api.anthropic.com"),
+]
+
+CATEGORY_LABELS = {
+    "base": "底座工具",
+    "runtime": "运行时",
+    "cli": "通用 CLI",
+    "ai": "AI CLI",
+    "container": "容器",
+    "gateway": "模型网关",
+    "proxy": "代理",
+}
+
+STATUS_BADGE = {
+    "ok": ("OK", "\033[32m"),
+    "warn": ("WARN", "\033[33m"),
+    "conflict": ("CONFLICT", "\033[31m"),
+    "outdated": ("BELOW_MIN", "\033[33m"),
+    "missing": ("MISSING", "\033[31m"),
+    "optional_missing": ("SKIPPED", "\033[90m"),
+}
+RESET = "\033[0m"
+
+
+def use_color() -> bool:
+    return sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
+
+
+def colorize(text: str, ansi: str) -> str:
+    if not use_color():
+        return text
+    return f"{ansi}{text}{RESET}"
+
+
+def detect_host() -> dict[str, Any]:
+    sys_name = platform.system()
+    os_key = "macos" if sys_name == "Darwin" else ("linux" if sys_name == "Linux" else sys_name.lower())
+    distro = ""
+    pkg_mgr = "unknown"
+
+    if os_key == "macos":
+        pkg_mgr = "brew" if (shutil.which("brew") or Path("/opt/homebrew/bin/brew").exists() or Path("/usr/local/bin/brew").exists()) else "none"
+    elif os_key == "linux":
+        os_release = Path("/etc/os-release")
+        if os_release.is_file():
+            for line in os_release.read_text(encoding="utf-8", errors="replace").splitlines():
+                if line.startswith("PRETTY_NAME="):
+                    distro = line.split("=", 1)[1].strip().strip('"')
+                    break
+        if shutil.which("apt-get"):
+            pkg_mgr = "apt"
+        elif shutil.which("dnf"):
+            pkg_mgr = "dnf"
+        elif shutil.which("pacman"):
+            pkg_mgr = "pacman"
+
+    return {
+        "os": os_key,
+        "system": sys_name,
+        "arch": platform.machine(),
+        "distro": distro or (f"macOS {platform.mac_ver()[0]}" if os_key == "macos" else sys_name),
+        "pkg_manager": pkg_mgr,
+        "shell": os.environ.get("SHELL", ""),
+        "checked_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+    }
+
+
+def parse_semver(raw: str | None) -> tuple[int, int, int] | None:
+    if not raw:
+        return None
+    m = VERSION_RE.search(raw)
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+
+
+def version_meets(actual: str | None, minimum: str | None) -> bool:
+    if not minimum:
+        return True
+    a = parse_semver(actual)
+    b = parse_semver(minimum)
+    if not a or not b:
+        return True
+    return a >= b
+
+
+def search_path_entries(extra_dirs: list[str] | None = None) -> list[str]:
+    raw_entries = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+    if extra_dirs:
+        raw_entries.extend(extra_dirs)
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in raw_entries:
+        norm = os.path.normpath(os.path.expanduser(item))
+        if norm not in seen:
+            seen.add(norm)
+            result.append(norm)
+    return result
+
+
+def find_all_executables(binary: str, path_entries: list[str] | None = None) -> list[str]:
+    entries = path_entries if path_entries is not None else search_path_entries()
+    found: list[str] = []
+    seen_real: set[str] = set()
+    for directory in entries:
+        candidate = os.path.join(directory, binary)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            real = os.path.realpath(candidate)
+            # Deduplicate identical symlinks pointing to the exact same resolved binary
+            # while still preserving distinct installations in different directories.
+            if real not in seen_real:
+                seen_real.add(real)
+                found.append(candidate)
+    return found
+
+
+def classify_channel(
+    tool_id: str,
+    entrypoint: str | None,
+    real_binary: str | None,
+    host_pkg_mgr: str,
+    home: str | None = None,
+    real_home: str | None = None,
+) -> str:
+    if not entrypoint:
+        return "missing"
+
+    home_dir = os.path.normpath(home or str(Path.home()))
+    real_home_dir = os.path.normpath(real_home or os.path.realpath(home_dir))
+    home_variants = {home_dir, real_home_dir}
+    ep = os.path.normpath(entrypoint)
+    rb = os.path.normpath(real_binary or entrypoint)
+    combined = f"{ep} {rb}"
+
+    def has_sub(sub: str, target: str = combined) -> bool:
+        return any(f"{h}/{sub}" in target for h in home_variants)
+
+    if has_sub(".local/bootstrap-node"):
+        return "bootstrap-node"
+    if has_sub(".local/share/mise"):
+        return "mise"
+    if "/node_modules/" in rb:
+        return "npm-global"
+    if has_sub(".nvm"):
+        return "nvm"
+    if "/Caskroom/" in rb:
+        return "homebrew-cask"
+    if "/opt/homebrew/" in combined or "/usr/local/Cellar/" in rb or "/usr/local/opt/" in combined:
+        return "homebrew-formula"
+    if has_sub(".local/share/claude/versions", rb):
+        return "official-native"
+    if has_sub(".codex/packages/standalone", rb):
+        return "official-native"
+    if has_sub(".fzf/"):
+        return "official-git"
+    if has_sub(".local/share/pnpm"):
+        return "official-standalone"
+    if "/usr/local/go/" in combined:
+        return "official-tarball"
+    if any(ep.startswith(f"{h}/.local/bin/") for h in home_variants):
+        if tool_id in ("claude", "codex", "magpie"):
+            return "official-native"
+        return "official-standalone"
+    if ep.startswith(("/usr/bin/", "/bin/", "/usr/sbin/")):
+        if host_pkg_mgr == "apt":
+            return "system-pkg-apt"
+        if host_pkg_mgr == "dnf":
+            return "system-pkg-dnf"
+        return "system-pkg"
+    return "custom"
+
+
+def run_version_cmd(cmd: list[str], entrypoint: str) -> str | None:
+    exec_cmd = [entrypoint] + cmd[1:]
+    try:
+        proc = subprocess.run(
+            exec_cmd,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        output = (proc.stdout or proc.stderr or "").strip()
+        if not output:
+            return None
+        first_line = output.splitlines()[0].strip()
+        return first_line[:80]
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def pick_install_command(tool: dict[str, Any], host: dict[str, Any]) -> str | None:
+    install_map = tool.get("install", {})
+    os_key = host["os"]
+    pkg_mgr = host["pkg_manager"]
+    if os_key == "macos":
+        return install_map.get("macos")
+    if os_key == "linux":
+        return install_map.get(pkg_mgr) or install_map.get("linux")
+    return install_map.get(os_key)
+
+
+def pick_upgrade_command(tool: dict[str, Any], channel: str) -> str | None:
+    return tool.get("upgrade", {}).get(channel)
+
+
+def redact_path(path_str: str | None, home: str, real_home: str | None = None) -> str | None:
+    if not path_str:
+        return path_str
+    candidates = [os.path.normpath(home)]
+    rh = os.path.normpath(real_home or os.path.realpath(home))
+    if rh not in candidates:
+        candidates.append(rh)
+    # Match longest prefix first so /data00/home/u matches cleanly before shorter prefixes.
+    for prefix in sorted(candidates, key=len, reverse=True):
+        if path_str == prefix:
+            return "~"
+        if path_str.startswith(prefix + os.sep):
+            return "~" + path_str[len(prefix):]
+    return path_str
+
+
+def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[str, Any]]:
+    home = str(Path.home())
+    real_home = os.path.realpath(home)
+    path_entries = search_path_entries()
+    results: list[dict[str, Any]] = []
+
+    for tool in manifest.get("tools", []):
+        platforms = tool.get("platforms")
+        if platforms and host["os"] not in platforms:
+            continue
+
+        all_paths = find_all_executables(tool["binary"], path_entries)
+        installed = len(all_paths) > 0
+        entrypoint = all_paths[0] if installed else None
+        real_binary = os.path.realpath(entrypoint) if entrypoint else None
+        channel = classify_channel(tool["id"], entrypoint, real_binary, host["pkg_manager"], home, real_home)
+        version_raw = run_version_cmd(tool["version_cmd"], entrypoint) if installed and entrypoint else None
+        semver = parse_semver(version_raw)
+        version_short = ".".join(str(x) for x in semver) if semver else (version_raw or "")
+
+        warnings: list[str] = []
+        status = "ok"
+
+        if not installed:
+            status = "optional_missing" if tool.get("optional") else "missing"
+        else:
+            if channel == "bootstrap-node":
+                status = "conflict"
+                warnings.append("命中临时 ~/.local/bootstrap-node，应切回正式渠道并清理")
+            if len(all_paths) > 1:
+                distinct_channels = {
+                    classify_channel(tool["id"], p, os.path.realpath(p), host["pkg_manager"], home, real_home)
+                    for p in all_paths
+                }
+                if tool.get("single_source_strict") or len(distinct_channels) > 1:
+                    status = "conflict"
+                    warnings.append(f"检测到 {len(all_paths)} 处不同来源副本，存在 PATH 冲突")
+            if status == "ok" and tool.get("min_version") and not version_meets(version_raw, tool["min_version"]):
+                status = "outdated"
+                warnings.append(f"低于基线版本 {tool['min_version']}")
+            if status == "ok" and tool.get("target_major") and semver and semver[0] < tool["target_major"]:
+                status = "warn"
+                warnings.append(f"建议升级到主版本 {tool['target_major']} LTS")
+
+        install_cmd = pick_install_command(tool, host)
+        upgrade_cmd = pick_upgrade_command(tool, channel) if installed else None
+
+        results.append(
+            {
+                "id": tool["id"],
+                "name": tool["name"],
+                "category": tool["category"],
+                "optional": bool(tool.get("optional")),
+                "installed": installed,
+                "status": status,
+                "channel": channel,
+                "version": version_short or ("-" if not installed else "unknown"),
+                "version_raw": version_raw,
+                "entrypoint": redact_path(entrypoint, home, real_home),
+                "real_binary": redact_path(real_binary, home, real_home),
+                "all_paths": [redact_path(p, home, real_home) for p in all_paths],
+                "install_cmd": install_cmd,
+                "upgrade_cmd": upgrade_cmd,
+                "manual_hint": tool.get("manual_hint"),
+                "warnings": warnings,
+            }
+        )
+
+    return results
+
+
+def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[str, Any]:
+    home = Path.home()
+    checks: dict[str, Any] = {}
+
+    # 1. Bootstrap residue
+    checks["bootstrap_node_clean"] = not (home / ".local" / "bootstrap-node").exists()
+
+    # 2. Zsh ecosystem presence
+    omz_dir = home / ".oh-my-zsh"
+    custom_dir = omz_dir / "custom"
+    checks["zsh_ecosystem"] = {
+        "oh_my_zsh": omz_dir.is_dir(),
+        "powerlevel10k": (custom_dir / "themes" / "powerlevel10k").is_dir(),
+        "p10k_config": (home / ".p10k.zsh").is_file(),
+        "plugins": {
+            "zsh-autosuggestions": (custom_dir / "plugins" / "zsh-autosuggestions").is_dir(),
+            "zsh-syntax-highlighting": (custom_dir / "plugins" / "zsh-syntax-highlighting").is_dir(),
+            "zsh-completions": (custom_dir / "plugins" / "zsh-completions").is_dir(),
+        },
+        "zshenv_exists": (home / ".zshenv").is_file(),
+        "zshrc_exists": (home / ".zshrc").is_file(),
+    }
+
+    # 3. Non-interactive zsh PATH check
+    noninteractive_found: dict[str, bool] = {}
+    if shutil.which("zsh"):
+        probe_tools = ["node", "python3", "uv", "fzf", "zoxide", "codex", "claude"]
+        script = " ; ".join(f'command -v {t} >/dev/null 2>&1 && echo "{t}=1" || echo "{t}=0"' for t in probe_tools)
+        try:
+            proc = subprocess.run(["zsh", "-c", script], capture_output=True, text=True, timeout=5, check=False)
+            for line in proc.stdout.splitlines():
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    noninteractive_found[k] = v.strip() == "1"
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    checks["noninteractive_zsh_path"] = noninteractive_found
+
+    # 4. Persistence checks
+    persistence: dict[str, Any] = {
+        "git_identity_set": False,
+        "ssh_ed25519_exists": (home / ".ssh" / "id_ed25519").exists(),
+        "tmux_conf_exists": (home / ".tmux.conf").is_file(),
+        "proxy_env_exists": (home / ".config" / "life-note" / "proxy.env").is_file(),
+    }
+    if shutil.which("git"):
+        try:
+            u_name = subprocess.run(["git", "config", "--global", "--get", "user.name"], capture_output=True, text=True, timeout=3, check=False).stdout.strip()
+            u_email = subprocess.run(["git", "config", "--global", "--get", "user.email"], capture_output=True, text=True, timeout=3, check=False).stdout.strip()
+            persistence["git_identity_set"] = bool(u_name and u_email)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+    if host["os"] == "linux":
+        linger_state = "unknown"
+        if shutil.which("loginctl"):
+            try:
+                user = os.environ.get("USER") or ""
+                if user:
+                    proc = subprocess.run(
+                        ["loginctl", "show-user", user, "-p", "Linger"],
+                        capture_output=True,
+                        text=True,
+                        timeout=3,
+                        check=False,
+                    )
+                    if "Linger=yes" in proc.stdout:
+                        linger_state = "yes"
+                    elif "Linger=no" in proc.stdout:
+                        linger_state = "no"
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        persistence["linux_linger"] = linger_state
+        persistence["environment_d_proxy"] = (home / ".config" / "environment.d" / "80-life-note-proxy.conf").is_file()
+    elif host["os"] == "macos":
+        persistence["zprofile_exists"] = (home / ".zprofile").is_file()
+
+    checks["persistence"] = persistence
+
+    # 5. Optional 4-endpoint direct reachability check (explicitly network-layer only)
+    if check_net:
+        net_results = []
+        reachable = 0
+        for name, url in NET_ENDPOINTS:
+            code = 0
+            try:
+                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "envctl/1.0"})
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    code = resp.status
+            except urllib.error.HTTPError as e:
+                code = e.code
+            except Exception:
+                code = 0
+            ok = code != 0
+            if ok:
+                reachable += 1
+            net_results.append({"name": name, "reachable": ok, "http_code": code})
+        checks["network_probe"] = {
+            "note": "仅反映网络层可达性，不代表账号授权或真实模型请求成功",
+            "reachable_count": reachable,
+            "total": len(NET_ENDPOINTS),
+            "endpoints": net_results,
+        }
+
+    return checks
+
+
+def build_snapshot(manifest_path: Path, check_net: bool = False) -> dict[str, Any]:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    host = detect_host()
+    tools = inspect_tools(manifest, host)
+    env = inspect_environment(host, check_net=check_net)
+
+    summary = {
+        "total": len(tools),
+        "ok": sum(1 for t in tools if t["status"] == "ok"),
+        "warn": sum(1 for t in tools if t["status"] in ("warn", "outdated")),
+        "conflict": sum(1 for t in tools if t["status"] == "conflict"),
+        "missing_required": sum(1 for t in tools if t["status"] == "missing"),
+        "optional_skipped": sum(1 for t in tools if t["status"] == "optional_missing"),
+    }
+
+    return {
+        "schema_version": 1,
+        "host": host,
+        "summary": summary,
+        "tools": tools,
+        "environment": env,
+    }
+
+
+def print_terminal_status(snapshot: dict[str, Any]) -> None:
+    host = snapshot["host"]
+    summary = snapshot["summary"]
+    print(f"主机环境: {host['distro']} ({host['arch']}) | 包管理器: {host['pkg_manager']} | 采集时间: {host['checked_at']}")
+    print(
+        "状态汇总: "
+        f"正常 {summary['ok']} / 告警 {summary['warn']} / 冲突 {summary['conflict']} / "
+        f"必装缺失 {summary['missing_required']} / 可选跳过 {summary['optional_skipped']}"
+    )
+    print()
+
+    header = f"{'工具':<10} {'状态':<10} {'渠道':<20} {'版本':<16} {'命令入口 -> 实际二进制'}"
+    print(header)
+    print("-" * 96)
+    for t in snapshot["tools"]:
+        label, ansi = STATUS_BADGE.get(t["status"], (t["status"].upper(), ""))
+        badge = colorize(f"{label:<10}", ansi)
+        ep = t["entrypoint"] or "-"
+        rb = t["real_binary"] or "-"
+        path_display = ep if ep == rb else f"{ep} -> {rb}"
+        print(f"{t['id']:<10} {badge} {t['channel']:<20} {t['version']:<16} {path_display}")
+        for w in t["warnings"]:
+            print(colorize(f"           ! {w}", "\033[33m"))
+            if len(t["all_paths"]) > 1:
+                print(colorize(f"             all_paths: {', '.join(t['all_paths'])}", "\033[90m"))
+
+    env = snapshot["environment"]
+    print()
+    print("环境与持久化检查:")
+    print(f"- bootstrap-node 残留清理: {'通过' if env['bootstrap_node_clean'] else '发现残留 (~/.local/bootstrap-node)'}")
+    zsh_info = env["zsh_ecosystem"]
+    plugins_ok = all(zsh_info["plugins"].values())
+    print(
+        f"- Zsh 生态: OMZ={'有' if zsh_info['oh_my_zsh'] else '无'} / "
+        f"P10k={'有' if zsh_info['powerlevel10k'] else '无'} / "
+        f"插件={'齐全' if plugins_ok else '缺失'} / "
+        f".zshenv={'有' if zsh_info['zshenv_exists'] else '无'}"
+    )
+    pers = env["persistence"]
+    if host["os"] == "linux":
+        print(
+            f"- 持久化: Linger={pers.get('linux_linger', 'unknown')} / "
+            f"Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
+            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
+            f"tmux.conf={'有' if pers['tmux_conf_exists'] else '无'}"
+        )
+    else:
+        print(
+            f"- 持久化: .zprofile={'有' if pers.get('zprofile_exists') else '无'} / "
+            f"Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
+            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'}"
+        )
+    if "network_probe" in env:
+        np = env["network_probe"]
+        items = ", ".join(f"{e['name']}:{'OK' if e['reachable'] else 'FAIL'}" for e in np["endpoints"])
+        print(f"- 网络层可达探针 ({np['reachable_count']}/{np['total']}): {items}")
+
+
+def render_dashboard_html(snapshot: dict[str, Any]) -> str:
+    host = snapshot["host"]
+    summary = snapshot["summary"]
+    rows_html = []
+    for t in snapshot["tools"]:
+        ep = html.escape(t["entrypoint"] or "-")
+        rb = html.escape(t["real_binary"] or "-")
+        path_cell = ep if ep == rb else f"<div>{ep}</div><div class='sub'>→ {rb}</div>"
+        action_cmd = t["upgrade_cmd"] if t["installed"] else t["install_cmd"]
+        action_label = "升级命令" if t["installed"] else "安装命令"
+        cmd_html = (
+            f"<code class='cmd' title='{action_label}'>{html.escape(action_cmd)}</code>"
+            if action_cmd
+            else "<span class='sub'>手动/无对应命令</span>"
+        )
+        warn_html = "".join(f"<div class='warn-line'>⚠ {html.escape(w)}</div>" for w in t["warnings"])
+        cat_label = html.escape(CATEGORY_LABELS.get(t["category"], t["category"]))
+        rows_html.append(
+            f"<tr data-status='{html.escape(t['status'])}'>"
+            f"<td><strong>{html.escape(t['name'])}</strong><div class='sub'>{html.escape(t['id'])} · {cat_label}</div></td>"
+            f"<td><span class='pill pill-{html.escape(t['status'])}'>{html.escape(t['status'].upper())}</span></td>"
+            f"<td><code>{html.escape(t['channel'])}</code></td>"
+            f"<td><code>{html.escape(t['version'])}</code></td>"
+            f"<td>{path_cell}{warn_html}</td>"
+            f"<td>{cmd_html}</td>"
+            f"</tr>"
+        )
+
+    env = snapshot["environment"]
+    zsh = env["zsh_ecosystem"]
+    pers = env["persistence"]
+    meta_items = [
+        ("操作系统", f"{host['distro']} ({host['arch']})"),
+        ("包管理器", host["pkg_manager"]),
+        ("bootstrap-node 残留", "干净" if env["bootstrap_node_clean"] else "发现残留"),
+        ("Zsh / P10k", f"OMZ {'✓' if zsh['oh_my_zsh'] else '✗'} · P10k {'✓' if zsh['powerlevel10k'] else '✗'} · .zshenv {'✓' if zsh['zshenv_exists'] else '✗'}"),
+        ("Git / SSH", f"Git {'✓' if pers['git_identity_set'] else '✗'} · ed25519 {'✓' if pers['ssh_ed25519_exists'] else '✗'}"),
+    ]
+    if host["os"] == "linux":
+        meta_items.append(("Linux Linger", str(pers.get("linux_linger", "unknown"))))
+
+    meta_html = "".join(
+        f"<div class='meta-card'><div class='meta-k'>{html.escape(k)}</div><div class='meta-v'>{html.escape(v)}</div></div>"
+        for k, v in meta_items
+    )
+
+    return f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>envctl 本地环境看板</title>
+<style>
+  :root {{
+    color-scheme: light dark;
+    --bg: #f8fafc; --card: #ffffff; --text: #0f172a; --muted: #64748b; --border: #e2e8f0;
+    --ok: #15803d; --ok-bg: #dcfce7; --warn: #b45309; --warn-bg: #fef3c7;
+    --err: #b91c1c; --err-bg: #fee2e2; --skip: #475569; --skip-bg: #f1f5f9;
+    --code-bg: #f1f5f9;
+  }}
+  @media (prefers-color-scheme: dark) {{
+    :root {{
+      --bg: #0b1120; --card: #111827; --text: #f1f5f9; --muted: #94a3b8; --border: #1f2937;
+      --ok: #4ade80; --ok-bg: rgba(34,197,94,.16); --warn: #fbbf24; --warn-bg: rgba(245,158,11,.18);
+      --err: #f87171; --err-bg: rgba(239,68,68,.18); --skip: #94a3b8; --skip-bg: rgba(148,163,184,.16);
+      --code-bg: #1e293b;
+    }}
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }}
+  .wrap {{ max-width: 1200px; margin: 0 auto; }}
+  header {{ display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }}
+  h1 {{ margin: 0; font-size: 22px; }}
+  .sub {{ font-size: 12px; color: var(--muted); }}
+  .stats {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }}
+  .stat, .meta-card {{ background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }}
+  .stat .num {{ font-size: 24px; font-weight: 700; margin-top: 4px; }}
+  .meta-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 18px; }}
+  .meta-k {{ font-size: 12px; color: var(--muted); }}
+  .meta-v {{ font-size: 14px; font-weight: 600; margin-top: 4px; }}
+  .toolbar {{ display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }}
+  button {{ border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; }}
+  button.active {{ border-color: #3b82f6; color: #3b82f6; font-weight: 600; }}
+  .table-wrap {{ overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+  th, td {{ text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }}
+  th {{ font-size: 12px; color: var(--muted); font-weight: 600; }}
+  code {{ background: var(--code-bg); padding: 2px 6px; border-radius: 4px; font-size: 12px; word-break: break-all; }}
+  .cmd {{ display: inline-block; max-width: 340px; cursor: pointer; }}
+  .pill {{ display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }}
+  .pill-ok {{ background: var(--ok-bg); color: var(--ok); }}
+  .pill-warn, .pill-outdated {{ background: var(--warn-bg); color: var(--warn); }}
+  .pill-conflict, .pill-missing {{ background: var(--err-bg); color: var(--err); }}
+  .pill-optional_missing {{ background: var(--skip-bg); color: var(--skip); }}
+  .warn-line {{ color: var(--warn); font-size: 12px; margin-top: 4px; }}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>envctl 本地环境观测看板</h1>
+      <div class="sub">仅监听 127.0.0.1 只读观测 · 不包含任何凭据或私钥 · 采集于 {html.escape(host['checked_at'])}</div>
+    </div>
+    <div><button onclick="location.reload()">刷新探测</button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><div class="sub">正常</div><div class="num" style="color:var(--ok)">{summary['ok']}</div></div>
+    <div class="stat"><div class="sub">告警/低于基线</div><div class="num" style="color:var(--warn)">{summary['warn']}</div></div>
+    <div class="stat"><div class="sub">路径冲突</div><div class="num" style="color:var(--err)">{summary['conflict']}</div></div>
+    <div class="stat"><div class="sub">必装缺失</div><div class="num" style="color:var(--err)">{summary['missing_required']}</div></div>
+    <div class="stat"><div class="sub">可选未装</div><div class="num" style="color:var(--skip)">{summary['optional_skipped']}</div></div>
+  </div>
+  <div class="meta-grid">{meta_html}</div>
+  <div class="toolbar">
+    <button class="active" onclick="filterRows('all', this)">全部 ({summary['total']})</button>
+    <button onclick="filterRows('issue', this)">仅看异常/缺失</button>
+    <button onclick="filterRows('ok', this)">仅看正常</button>
+    <span class="sub">点击右侧命令可复制到剪贴板</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>工具</th><th>状态</th><th>安装渠道</th><th>版本</th><th>入口与实际二进制</th><th>官方安装 / 升级命令</th>
+        </tr>
+      </thead>
+      <tbody>{''.join(rows_html)}</tbody>
+    </table>
+  </div>
+</div>
+<script>
+function filterRows(mode, btn) {{
+  document.querySelectorAll('.toolbar button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('tbody tr').forEach(tr => {{
+    const st = tr.dataset.status;
+    if (mode === 'all') tr.style.display = '';
+    else if (mode === 'ok') tr.style.display = (st === 'ok') ? '' : 'none';
+    else tr.style.display = (st === 'ok' || st === 'optional_missing') ? 'none' : '';
+  }});
+}}
+document.querySelectorAll('code.cmd').forEach(el => {{
+  el.addEventListener('click', () => {{
+    if (navigator.clipboard) navigator.clipboard.writeText(el.textContent);
+    const old = el.style.outline;
+    el.style.outline = '2px solid #3b82f6';
+    setTimeout(() => el.style.outline = old, 600);
+  }});
+}});
+</script>
+</body>
+</html>"""
+
+
+def run_dashboard_server(manifest_path: Path, port: int, check_net: bool) -> int:
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            snap = build_snapshot(manifest_path, check_net=check_net)
+            if self.path == "/api/status":
+                body = json.dumps(snap, ensure_ascii=False, indent=2).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path in ("/", "/index.html"):
+                body = render_dashboard_html(snap).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    actual_port = server.server_address[1]
+    print(f"本地只读看板已启动: http://127.0.0.1:{actual_port}/ （JSON 接口: /api/status，按 Ctrl+C 退出）")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n看板已停止。")
+    finally:
+        server.server_close()
+    return 0
+
+
+def select_tools(tools: list[dict[str, Any]], only: list[str] | None, include_optional: bool) -> list[dict[str, Any]]:
+    if only:
+        wanted = set()
+        for item in only:
+            wanted.update(x.strip() for x in item.split(",") if x.strip())
+        selected = [t for t in tools if t["id"] in wanted]
+        missing_ids = sorted(wanted - {t["id"] for t in selected})
+        if missing_ids:
+            raise SystemExit(f"清单中未找到以下工具 ID: {', '.join(missing_ids)}")
+        return selected
+    return [t for t in tools if include_optional or not t["optional"]]
+
+
+def confirm_action(prompt: str, assume_yes: bool) -> bool:
+    if assume_yes:
+        return True
+    if not sys.stdin.isatty():
+        print("当前为非交互终端，未传 --yes 时拒绝自动执行写入操作。", file=sys.stderr)
+        return False
+    ans = input(f"{prompt} [y/N]: ").strip().lower()
+    return ans in ("y", "yes")
+
+
+def run_install_or_upgrade(
+    action: str,
+    manifest_path: Path,
+    only: list[str] | None,
+    include_optional: bool,
+    dry_run: bool,
+    assume_yes: bool,
+    force: bool = False,
+) -> int:
+    snap = build_snapshot(manifest_path, check_net=False)
+    candidates = select_tools(snap["tools"], only, include_optional)
+    plan: list[tuple[dict[str, Any], str]] = []
+    skipped: list[tuple[str, str]] = []
+    blocked: list[tuple[str, str]] = []
+
+    for t in candidates:
+        if action == "install":
+            if t["installed"] and not force:
+                skipped.append((t["id"], f"已安装 ({t['channel']}, {t['version']})，默认复用"))
+                continue
+            cmd = t["install_cmd"]
+            if not cmd:
+                blocked.append((t["id"], t["manual_hint"] or "当前平台无自动官方安装命令，请参考文档手动安装"))
+                continue
+            plan.append((t, cmd))
+        else:  # upgrade
+            if not t["installed"]:
+                skipped.append((t["id"], "未安装，跳过升级"))
+                continue
+            if t["status"] == "conflict":
+                blocked.append((t["id"], "存在多来源冲突或 bootstrap-node 残留，请先清理冲突后再升级"))
+                continue
+            cmd = t["upgrade_cmd"]
+            if not cmd:
+                blocked.append((t["id"], t["manual_hint"] or f"当前渠道 {t['channel']} 暂无预设升级命令，请手动维护"))
+                continue
+            plan.append((t, cmd))
+
+    verb = "安装" if action == "install" else "升级"
+    print(f"=== 官方渠道{verb}计划 ({snap['host']['distro']}) ===")
+    for tid, reason in skipped:
+        print(f"  [跳过] {tid:<10} {reason}")
+    for tid, reason in blocked:
+        print(colorize(f"  [阻断] {tid:<10} {reason}", "\033[33m"))
+    for t, cmd in plan:
+        print(colorize(f"  [执行] {t['id']:<10} -> {cmd}", "\033[36m"))
+
+    if not plan:
+        print(f"\n没有需要自动{verb}的项目。")
+        return 1 if blocked else 0
+
+    if dry_run:
+        print(f"\n当前为 --dry-run 预览模式，未执行任何变更。")
+        return 0
+
+    if not confirm_action(f"\n确认按以上官方渠道执行 {len(plan)} 项{verb}吗？", assume_yes):
+        print("已取消。")
+        return 1
+
+    failed = 0
+    for t, cmd in plan:
+        print(f"\n>>> 正在{verb} {t['name']} ({t['id']})...")
+        if "sudo " in cmd:
+            print("    提示：此步骤需要 sudo 权限，请按终端提示输入密码。")
+        proc = subprocess.run(["bash", "-lc", cmd], check=False)
+        if proc.returncode != 0:
+            failed += 1
+            print(colorize(f"<<< {t['id']} {verb}失败 (exit {proc.returncode})", "\033[31m"))
+        else:
+            print(colorize(f"<<< {t['id']} {verb}完成", "\033[32m"))
+
+    print("\n执行完毕，建议运行 `envctl.py status` 复核版本与单来源状态。")
+    return 1 if (failed or blocked) else 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="envctl",
+        description="Lightweight local environment observer & official-channel installer/upgrader.",
+    )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=DEFAULT_MANIFEST,
+        help="Path to tools.json manifest (default: launch/config/tools.json)",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_status = sub.add_parser("status", help="Inspect local tools, channels, paths, versions, and persistence")
+    p_status.add_argument("--json", action="store_true", help="Output redacted JSON for Persona dashboards or scripts")
+    p_status.add_argument("--net", action="store_true", help="Also run 4-endpoint direct network reachability probe")
+
+    p_dash = sub.add_parser("dashboard", help="Serve a temporary local-only read-only web dashboard on 127.0.0.1")
+    p_dash.add_argument("--port", type=int, default=8765, help="Local port on 127.0.0.1 (default: 8765)")
+    p_dash.add_argument("--net", action="store_true", help="Include 4-endpoint network probe on each refresh")
+
+    p_plan = sub.add_parser("plan", help="Preview official-channel install plan without modifying the system")
+    p_plan.add_argument("--only", action="append", help="Comma-separated tool IDs (e.g. node,codex,claude)")
+    p_plan.add_argument("--all", action="store_true", help="Include optional tools (go, docker, magpie, etc.)")
+
+    p_install = sub.add_parser("install", help="Install missing tools via their official platform channels")
+    p_install.add_argument("--only", action="append", help="Comma-separated tool IDs")
+    p_install.add_argument("--all", action="store_true", help="Include optional tools")
+    p_install.add_argument("--dry-run", action="store_true", help="Preview commands only")
+    p_install.add_argument("--yes", action="store_true", help="Skip interactive confirmation prompt")
+    p_install.add_argument("--force", action="store_true", help="Run install even if tool already exists")
+
+    p_upgrade = sub.add_parser("upgrade", help="Upgrade installed tools via their detected official channels")
+    p_upgrade.add_argument("--only", action="append", help="Comma-separated tool IDs")
+    p_upgrade.add_argument("--all", action="store_true", default=True, help="Check all installed tools (default)")
+    p_upgrade.add_argument("--dry-run", action="store_true", help="Preview commands only")
+    p_upgrade.add_argument("--yes", action="store_true", help="Skip interactive confirmation prompt")
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    manifest_path = args.manifest.resolve()
+    if not manifest_path.is_file():
+        print(f"找不到工具清单文件: {manifest_path}", file=sys.stderr)
+        return 2
+
+    if args.command == "status":
+        snap = build_snapshot(manifest_path, check_net=args.net)
+        if args.json:
+            print(json.dumps(snap, ensure_ascii=False, indent=2))
+        else:
+            print_terminal_status(snap)
+        return 0
+
+    if args.command == "dashboard":
+        return run_dashboard_server(manifest_path, args.port, check_net=args.net)
+
+    if args.command == "plan":
+        return run_install_or_upgrade(
+            action="install",
+            manifest_path=manifest_path,
+            only=args.only,
+            include_optional=args.all,
+            dry_run=True,
+            assume_yes=False,
+        )
+
+    if args.command == "install":
+        return run_install_or_upgrade(
+            action="install",
+            manifest_path=manifest_path,
+            only=args.only,
+            include_optional=args.all,
+            dry_run=args.dry_run,
+            assume_yes=args.yes,
+            force=args.force,
+        )
+
+    if args.command == "upgrade":
+        return run_install_or_upgrade(
+            action="upgrade",
+            manifest_path=manifest_path,
+            only=args.only,
+            include_optional=True,
+            dry_run=args.dry_run,
+            assume_yes=args.yes,
+        )
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
