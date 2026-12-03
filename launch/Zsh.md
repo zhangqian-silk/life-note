@@ -4,7 +4,7 @@
 
 本篇的 Zsh 主题、插件与字体配置**与运行时（Node / Python / Go）的安装方式完全解耦**：
 
-- 按 [Environment.md](./Environment.md) 执行时，先完成其第 5–7.2 节（底座与运行时安装），再执行本篇第 1–11 节；验收通过后返回主手册第 8 节完成 AI CLI 单来源收口。
+- 按 [Environment.md](./Environment.md) 执行时，先运行 `envctl.py` 完成底座与运行时安装，再执行本篇第 1–11 节；验收通过后按 [AI-CLI.md](./AI-CLI.md) 完成 AI CLI 单来源收口与真实请求冒烟。
 - 第 8 节默认按平台原生渠道（macOS Homebrew / Linux 官方渠道）配置 PATH；仅当你按 [Environment.md 附录 A](./Environment.md#附录-a-可选多版本管理方案-mise) 启用了 `mise` 时，再参考第 8.3 节微调 PATH。
 - 已有 Shell 配置块或 `nvm`/`pyenv`/`conda` 时按需兼容保留，不整文件覆盖；Git 克隆目标目录已存在时先检查远端与状态，不重复 clone。
 
@@ -313,6 +313,14 @@ fi
 # ----- Powerlevel10k -----
 [[ -o interactive && ( -t 0 || -t 1 ) && -r "$HOME/.p10k.zsh" ]] && source "$HOME/.p10k.zsh"
 
+# ----- Default text editor (local desktop with VS Code; fallback to vim over SSH) -----
+if [[ -z "${SSH_CONNECTION:-}" ]] && command -v code &>/dev/null; then
+  export EDITOR="code --wait"
+  export VISUAL="code --wait"
+elif [[ -z "${EDITOR:-}" ]]; then
+  export EDITOR="vim"
+fi
+
 # ----- Local environment migrated from previous shell -----
 [[ -r "$HOME/.config/life-note/proxy.env" ]] && source "$HOME/.config/life-note/proxy.env"
 # Put host-specific settings from ~/.bashrc, ~/.bash_profile, ~/.profile and
@@ -370,9 +378,11 @@ textColor    #A8B3D7
 
 Git 状态配色：`clean #9ABBFE`、`modified #E4D29A`、`untracked #7F91E8`、`conflicted #B66A86`；`root@host` 采用 `#101523` 背景与 `#E4D29A` 文字。
 
-## 10. 安装 Nerd Font（显示终端侧）
+## 10. 安装 Nerd Font 与终端外观（显示终端侧）
 
-Powerlevel10k 配套使用 `MesloLGS NF`。字体安装在**渲染终端界面的本机**；SSH 连接远端服务器时，在发起 SSH 的电脑上安装和设置字体，服务器侧无需安装字体。
+Powerlevel10k 需要 Nerd Font 才能正确渲染图标，否则会出现方框问号与提示符断行错位。字体安装在**渲染终端界面的本机**；SSH 连接远端服务器时，在发起 SSH 的电脑上安装和设置字体，服务器侧无需安装字体。
+
+> **字体名称注意**：macOS 通过 Homebrew 安装的 `font-meslo-lg-nerd-font` 为 Nerd Fonts v3，系统注册的字体家族名是 **`MesloLGS Nerd Font Mono`**（PostScript 名 **`MesloLGSNerdFontMono-Regular`**）；Linux 手动下载 `powerlevel10k-media` 四个 `.ttf` 时家族名为 **`MesloLGS NF`**。两者均完整包含 Powerlevel10k 所需字形，但配置终端时切勿填错名称导致静默回退到系统默认字体（如 `Monaco`）。
 
 macOS：
 
@@ -398,11 +408,23 @@ curl -fLo "MesloLGS_NF_Bold_Italic.ttf" \
 fc-cache -fv
 ```
 
-VS Code 终端字体配置：
+iTerm2（macOS 推荐终端）自动对齐字体与深色主题（避免默认 `Monaco` + 白底导致的方框乱码与 UI 割裂）：
+
+```shell
+mkdir -p "$HOME/Library/Application Support/iTerm2/DynamicProfiles"
+cp launch/config/iterm2-profile.json "$HOME/Library/Application Support/iTerm2/DynamicProfiles/life-note.json"
+defaults write com.googlecode.iterm2 "Default Bookmark Guid" -string "5F3A7B10-8C4E-4A92-B6E1-202612030001"
+defaults write com.googlecode.iterm2 TabStyleWithAutomaticOption -int 5
+```
+
+- 上述 `launch/config/iterm2-profile.json` 默认启用 `MesloLGSNerdFontMono-Regular 13`、矢量 Powerline 字形与「海上生明月」深色配色；**若 iTerm2 正在运行，需按 `⌘Q` 完全退出后重开**才会对新窗口生效。
+- 如需手工微调字号（如 `12 pt`）或切换配色（如 `Clear Dark`），可在 **Settings（`⌘,`）› Profiles › Text / Colors** 调整。
+
+VS Code 终端字体配置（同时兼容 macOS Homebrew 与 Linux `p10k-media` 字体名）：
 
 ```json
 {
-  "terminal.integrated.fontFamily": "MesloLGS NF"
+  "terminal.integrated.fontFamily": "MesloLGS Nerd Font Mono, MesloLGS NF, monospace"
 }
 ```
 
@@ -453,4 +475,4 @@ do
 done
 ```
 
-`fzf`、`zoxide` 及语言运行时按本机平台渠道更新（参见 [Environment.md 第 11.3 节](./Environment.md#_11-3-日常升级与回退)）：macOS 用 `brew update && brew upgrade`；Linux 用官方 `~/.fzf` 拉取、`zoxide` 官方脚本与系统包管理器（若按附录 A 启用了 `mise`，改用 `mise self-update && mise up`）。
+`fzf`、`zoxide` 及语言运行时按本机平台渠道更新（推荐统一运行 `python3 launch/tools/envctl.py upgrade`，参见 [Environment.md 第 5.3 节](./Environment.md#_5-3-日常升级与回退)）：macOS 用 `brew update && brew upgrade`；Linux 用官方 `~/.fzf` 拉取、`zoxide` 官方脚本与系统包管理器（若按附录 A 启用了 `mise`，改用 `mise self-update && mise up`）。

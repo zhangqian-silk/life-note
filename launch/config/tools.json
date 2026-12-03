@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "description": "Declarative tool inventory for launch/tools/envctl.py aligned with launch/Environment.md",
+  "schema_version": 2,
+  "description": "Cross-platform declarative tool inventory (macOS / Linux / Windows) for launch/tools/envctl.py",
   "tools": [
     {
       "id": "git",
@@ -10,14 +10,16 @@
       "version_cmd": ["git", "--version"],
       "optional": false,
       "install": {
-        "macos": "brew install git",
-        "apt": "sudo apt-get update && sudo apt-get install -y git",
-        "dnf": "sudo dnf install -y git"
+        "macos": ["brew install git"],
+        "apt": ["sudo apt-get update", "sudo apt-get install -y git"],
+        "dnf": ["sudo dnf install -y git"],
+        "windows": ["winget install -e --id Git.Git"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade git",
-        "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade git",
-        "system-pkg-dnf": "sudo dnf upgrade -y git"
+        "homebrew-formula": ["brew upgrade git"],
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade git"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y git"],
+        "winget": ["winget upgrade -e --id Git.Git"]
       }
     },
     {
@@ -28,14 +30,16 @@
       "version_cmd": ["git-lfs", "--version"],
       "optional": false,
       "install": {
-        "macos": "brew install git-lfs && git lfs install",
-        "apt": "sudo apt-get update && sudo apt-get install -y git-lfs && git lfs install",
-        "dnf": "sudo dnf install -y git-lfs && git lfs install"
+        "macos": ["brew install git-lfs", "git lfs install"],
+        "apt": ["sudo apt-get update", "sudo apt-get install -y git-lfs", "git lfs install"],
+        "dnf": ["sudo dnf install -y git-lfs", "git lfs install"],
+        "windows": ["winget install -e --id GitHub.GitLFS", "git lfs install"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade git-lfs",
-        "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade git-lfs",
-        "system-pkg-dnf": "sudo dnf upgrade -y git-lfs"
+        "homebrew-formula": ["brew upgrade git-lfs"],
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade git-lfs"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y git-lfs"],
+        "winget": ["winget upgrade -e --id GitHub.GitLFS"]
       }
     },
     {
@@ -45,15 +49,17 @@
       "binary": "zsh",
       "version_cmd": ["zsh", "--version"],
       "optional": false,
+      "platforms": ["macos", "linux"],
+      "manual_only": ["macos"],
       "install": {
-        "macos": "echo 'macOS ships /bin/zsh by default'",
-        "apt": "sudo apt-get update && sudo apt-get install -y zsh",
-        "dnf": "sudo dnf install -y zsh"
+        "apt": ["sudo apt-get update", "sudo apt-get install -y zsh"],
+        "dnf": ["sudo dnf install -y zsh"]
       },
       "upgrade": {
-        "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade zsh",
-        "system-pkg-dnf": "sudo dnf upgrade -y zsh"
-      }
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade zsh"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y zsh"]
+      },
+      "manual_hint": "macOS ships /bin/zsh with the OS; no separate installation needed"
     },
     {
       "id": "tmux",
@@ -62,15 +68,16 @@
       "binary": "tmux",
       "version_cmd": ["tmux", "-V"],
       "optional": false,
+      "platforms": ["macos", "linux"],
       "install": {
-        "macos": "brew install tmux",
-        "apt": "sudo apt-get update && sudo apt-get install -y tmux",
-        "dnf": "sudo dnf install -y tmux"
+        "macos": ["brew install tmux"],
+        "apt": ["sudo apt-get update", "sudo apt-get install -y tmux"],
+        "dnf": ["sudo dnf install -y tmux"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade tmux",
-        "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade tmux",
-        "system-pkg-dnf": "sudo dnf upgrade -y tmux"
+        "homebrew-formula": ["brew upgrade tmux"],
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade tmux"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y tmux"]
       }
     },
     {
@@ -83,16 +90,24 @@
       "target_major": 24,
       "optional": false,
       "install": {
-        "macos": "brew install node@24",
-        "apt": "curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt-get install -y nodejs",
-        "dnf": "curl -fsSL https://rpm.nodesource.com/setup_24.x | sudo bash - && sudo dnf install -y nodejs"
+        "macos": ["brew install node@24"],
+        "apt": [
+          "curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -",
+          "sudo apt-get install -y nodejs"
+        ],
+        "dnf": [
+          "curl -fsSL https://rpm.nodesource.com/setup_24.x | sudo bash -",
+          "sudo dnf install -y nodejs"
+        ],
+        "windows": ["winget install -e --id OpenJS.NodeJS.LTS"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade node@24",
-        "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade nodejs",
-        "system-pkg-dnf": "sudo dnf upgrade -y nodejs",
-        "mise": "mise up node",
-        "nvm": "nvm install 24 --reinstall-packages-from=current"
+        "homebrew-formula": ["brew upgrade node@24"],
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade nodejs"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y nodejs"],
+        "winget": ["winget upgrade -e --id OpenJS.NodeJS.LTS"],
+        "mise": ["mise up node"],
+        "nvm": ["nvm install 24 --reinstall-packages-from=current"]
       }
     },
     {
@@ -103,14 +118,16 @@
       "version_cmd": ["pnpm", "-v"],
       "optional": false,
       "install": {
-        "macos": "brew install pnpm",
-        "linux": "curl -fsSL https://get.pnpm.io/install.sh | sh -"
+        "macos": ["brew install pnpm"],
+        "linux": ["curl -fsSL https://get.pnpm.io/install.sh | sh -"],
+        "windows": ["winget install -e --id pnpm.pnpm"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade pnpm",
-        "official-standalone": "pnpm self-update",
-        "npm-global": "npm install -g pnpm@latest",
-        "mise": "mise up pnpm"
+        "homebrew-formula": ["brew upgrade pnpm"],
+        "official-standalone": ["pnpm self-update"],
+        "npm-global": ["npm install -g pnpm@latest"],
+        "winget": ["winget upgrade -e --id pnpm.pnpm"],
+        "mise": ["mise up pnpm"]
       }
     },
     {
@@ -118,19 +135,24 @@
       "name": "Python 3.12",
       "category": "runtime",
       "binary": "python3",
+      "binary_by_os": {
+        "windows": "python"
+      },
       "version_cmd": ["python3", "--version"],
       "min_version": "3.12.0",
       "optional": false,
       "install": {
-        "macos": "brew install python@3.12",
-        "apt": "sudo apt-get update && sudo apt-get install -y python3 python3-venv",
-        "dnf": "sudo dnf install -y python3"
+        "macos": ["brew install python@3.12"],
+        "apt": ["sudo apt-get update", "sudo apt-get install -y python3 python3-venv"],
+        "dnf": ["sudo dnf install -y python3"],
+        "windows": ["winget install -e --id Python.Python.3.12"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade python@3.12",
-        "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade python3",
-        "system-pkg-dnf": "sudo dnf upgrade -y python3",
-        "mise": "mise up python"
+        "homebrew-formula": ["brew upgrade python@3.12"],
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade python3"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y python3"],
+        "winget": ["winget upgrade -e --id Python.Python.3.12"],
+        "mise": ["mise up python"]
       }
     },
     {
@@ -141,13 +163,15 @@
       "version_cmd": ["uv", "--version"],
       "optional": false,
       "install": {
-        "macos": "brew install uv",
-        "linux": "curl -LsSf https://astral.sh/uv/install.sh | sh"
+        "macos": ["brew install uv"],
+        "linux": ["curl -LsSf https://astral.sh/uv/install.sh | sh"],
+        "windows": ["winget install -e --id astral-sh.uv"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade uv",
-        "official-standalone": "uv self update",
-        "mise": "mise up uv"
+        "homebrew-formula": ["brew upgrade uv"],
+        "official-standalone": ["uv self update"],
+        "winget": ["winget upgrade -e --id astral-sh.uv"],
+        "mise": ["mise up uv"]
       }
     },
     {
@@ -157,15 +181,17 @@
       "binary": "go",
       "version_cmd": ["go", "version"],
       "optional": true,
+      "manual_only": ["linux"],
       "install": {
-        "macos": "brew install go",
-        "linux": "echo 'Download official tarball from https://go.dev/dl/ and extract to /usr/local/go'"
+        "macos": ["brew install go"],
+        "windows": ["winget install -e --id GoLang.Go"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade go",
-        "mise": "mise up go"
+        "homebrew-formula": ["brew upgrade go"],
+        "winget": ["winget upgrade -e --id GoLang.Go"],
+        "mise": ["mise up go"]
       },
-      "manual_hint": "Linux Go upgrades replace /usr/local/go with the latest official tarball from https://go.dev/dl/"
+      "manual_hint": "Linux Go installs/upgrades replace /usr/local/go with the official tarball from https://go.dev/dl/"
     },
     {
       "id": "fzf",
@@ -176,13 +202,21 @@
       "min_version": "0.48.0",
       "optional": false,
       "install": {
-        "macos": "brew install fzf",
-        "linux": "git clone --depth 1 https://github.com/junegunn/fzf.git \"$HOME/.fzf\" && \"$HOME/.fzf/install\" --bin"
+        "macos": ["brew install fzf"],
+        "linux": [
+          "test -d \"$HOME/.fzf\" || git clone --depth 1 https://github.com/junegunn/fzf.git \"$HOME/.fzf\"",
+          "\"$HOME/.fzf/install\" --bin"
+        ],
+        "windows": ["winget install -e --id junegunn.fzf"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade fzf",
-        "official-git": "git -C \"$HOME/.fzf\" pull --ff-only && \"$HOME/.fzf/install\" --bin",
-        "mise": "mise up fzf"
+        "homebrew-formula": ["brew upgrade fzf"],
+        "official-git": [
+          "git -C \"$HOME/.fzf\" pull --ff-only",
+          "\"$HOME/.fzf/install\" --bin"
+        ],
+        "winget": ["winget upgrade -e --id junegunn.fzf"],
+        "mise": ["mise up fzf"]
       }
     },
     {
@@ -193,13 +227,15 @@
       "version_cmd": ["zoxide", "--version"],
       "optional": false,
       "install": {
-        "macos": "brew install zoxide",
-        "linux": "curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh"
+        "macos": ["brew install zoxide"],
+        "linux": ["curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh"],
+        "windows": ["winget install -e --id ajeetdsouza.zoxide"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade zoxide",
-        "official-standalone": "curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh",
-        "mise": "mise up zoxide"
+        "homebrew-formula": ["brew upgrade zoxide"],
+        "official-standalone": ["curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh"],
+        "winget": ["winget upgrade -e --id ajeetdsouza.zoxide"],
+        "mise": ["mise up zoxide"]
       }
     },
     {
@@ -210,15 +246,17 @@
       "version_cmd": ["rg", "--version"],
       "optional": false,
       "install": {
-        "macos": "brew install ripgrep",
-        "apt": "sudo apt-get update && sudo apt-get install -y ripgrep",
-        "dnf": "sudo dnf install -y ripgrep"
+        "macos": ["brew install ripgrep"],
+        "apt": ["sudo apt-get update", "sudo apt-get install -y ripgrep"],
+        "dnf": ["sudo dnf install -y ripgrep"],
+        "windows": ["winget install -e --id BurntSushi.ripgrep.MSVC"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade ripgrep",
-        "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade ripgrep",
-        "system-pkg-dnf": "sudo dnf upgrade -y ripgrep",
-        "mise": "mise up ripgrep"
+        "homebrew-formula": ["brew upgrade ripgrep"],
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade ripgrep"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y ripgrep"],
+        "winget": ["winget upgrade -e --id BurntSushi.ripgrep.MSVC"],
+        "mise": ["mise up ripgrep"]
       }
     },
     {
@@ -229,15 +267,17 @@
       "version_cmd": ["jq", "--version"],
       "optional": false,
       "install": {
-        "macos": "brew install jq",
-        "apt": "sudo apt-get update && sudo apt-get install -y jq",
-        "dnf": "sudo dnf install -y jq"
+        "macos": ["brew install jq"],
+        "apt": ["sudo apt-get update", "sudo apt-get install -y jq"],
+        "dnf": ["sudo dnf install -y jq"],
+        "windows": ["winget install -e --id jqlang.jq"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade jq",
-        "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade jq",
-        "system-pkg-dnf": "sudo dnf upgrade -y jq",
-        "mise": "mise up jq"
+        "homebrew-formula": ["brew upgrade jq"],
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade jq"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y jq"],
+        "winget": ["winget upgrade -e --id jqlang.jq"],
+        "mise": ["mise up jq"]
       }
     },
     {
@@ -248,16 +288,116 @@
       "version_cmd": ["gh", "--version"],
       "optional": false,
       "install": {
-        "macos": "brew install gh",
-        "apt": "sudo mkdir -p -m 755 /etc/apt/keyrings && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null && sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg && echo \"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main\" | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null && sudo apt-get update && sudo apt-get install -y gh",
-        "dnf": "sudo dnf install -y 'dnf-command(config-manager)' && sudo dnf config-manager --add-repo https://cli.github.com/packages/rpm/gh-cli.repo && sudo dnf install -y gh"
+        "macos": ["brew install gh"],
+        "apt": [
+          "sudo mkdir -p -m 755 /etc/apt/keyrings",
+          "curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null",
+          "sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg",
+          "echo \"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main\" | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null",
+          "sudo apt-get update",
+          "sudo apt-get install -y gh"
+        ],
+        "dnf": [
+          "sudo dnf install -y 'dnf-command(config-manager)'",
+          "sudo dnf config-manager --add-repo https://cli.github.com/packages/rpm/gh-cli.repo",
+          "sudo dnf install -y gh"
+        ],
+        "windows": ["winget install -e --id GitHub.cli"]
       },
       "upgrade": {
-        "homebrew-formula": "brew upgrade gh",
-        "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade gh",
-        "system-pkg-dnf": "sudo dnf upgrade -y gh",
-        "mise": "mise up gh"
+        "homebrew-formula": ["brew upgrade gh"],
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade gh"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y gh"],
+        "winget": ["winget upgrade -e --id GitHub.cli"],
+        "mise": ["mise up gh"]
       }
+    },
+    {
+      "id": "iterm2",
+      "name": "iTerm2",
+      "category": "terminal",
+      "app_path": "/Applications/iTerm.app",
+      "cask_token": "iterm2",
+      "optional": false,
+      "platforms": ["macos"],
+      "install": {
+        "macos": [
+          "brew install --cask iterm2",
+          "mkdir -p \"$HOME/Library/Application Support/iTerm2/DynamicProfiles\"",
+          "cp \"{repo_root}/launch/config/iterm2-profile.json\" \"$HOME/Library/Application Support/iTerm2/DynamicProfiles/life-note.json\"",
+          "defaults write com.googlecode.iterm2 \"Default Bookmark Guid\" -string \"5F3A7B10-8C4E-4A92-B6E1-202612030001\"",
+          "defaults write com.googlecode.iterm2 TabStyleWithAutomaticOption -int 5"
+        ]
+      },
+      "upgrade": {
+        "homebrew-cask": ["brew upgrade --cask iterm2"]
+      },
+      "manual_hint": "If iTerm2 is currently running, quit it completely with Cmd+Q and reopen so the Life Note dynamic profile takes effect"
+    },
+    {
+      "id": "code",
+      "name": "Visual Studio Code",
+      "category": "editor",
+      "binary": "code",
+      "version_cmd": ["code", "--version"],
+      "optional": false,
+      "platforms": ["macos", "windows"],
+      "install": {
+        "macos": [
+          "brew install --cask visual-studio-code",
+          "git config --global core.editor \"code --wait\""
+        ],
+        "windows": [
+          "winget install -e --id Microsoft.VisualStudioCode",
+          "git config --global core.editor \"code --wait\""
+        ]
+      },
+      "upgrade": {
+        "homebrew-cask": ["brew upgrade --cask visual-studio-code"],
+        "winget": ["winget upgrade -e --id Microsoft.VisualStudioCode"]
+      },
+      "manual_hint": "VS Code also updates in-app; on Windows, confirm OS file associations in Settings -> Apps -> Default apps -> Visual Studio Code"
+    },
+    {
+      "id": "duti",
+      "name": "duti (macOS 默认文件关联)",
+      "category": "editor",
+      "binary": "duti",
+      "version_cmd": ["duti", "-V"],
+      "optional": false,
+      "platforms": ["macos"],
+      "install": {
+        "macos": [
+          "brew install duti",
+          "for uti in public.plain-text public.source-code public.shell-script public.json public.yaml public.xml net.daringfireball.markdown; do duti -s com.microsoft.VSCode \"$uti\" all; done",
+          "for ext in .txt .md .json .yaml .yml .toml .ini .conf .log .sh .zsh .py .ts .tsx .js .go .rs; do duti -s com.microsoft.VSCode \"$ext\" all; done"
+        ]
+      },
+      "upgrade": {
+        "homebrew-formula": ["brew upgrade duti"]
+      }
+    },
+    {
+      "id": "xcodes",
+      "name": "Xcodes (Xcode 版本管理)",
+      "category": "apple",
+      "binary": "xcodes",
+      "version_cmd": ["xcodes", "version"],
+      "optional": false,
+      "platforms": ["macos"],
+      "install": {
+        "macos": [
+          "brew install xcodes aria2",
+          "brew install --cask xcodes-app"
+        ]
+      },
+      "upgrade": {
+        "homebrew-formula": [
+          "brew upgrade xcodes",
+          "brew upgrade --cask xcodes-app"
+        ]
+      },
+      "manual_hint": "Downloading Xcode versions via xcodes requires interactive Apple ID authentication"
     },
     {
       "id": "codex",
@@ -268,14 +408,15 @@
       "optional": false,
       "single_source_strict": true,
       "install": {
-        "macos": "brew install --cask codex",
-        "linux": "curl -fsSL https://chatgpt.com/codex/install.sh | sh"
+        "macos": ["brew install --cask codex"],
+        "linux": ["curl -fsSL https://chatgpt.com/codex/install.sh | sh"],
+        "windows": ["npm install -g @openai/codex@latest"]
       },
       "upgrade": {
-        "homebrew-cask": "brew upgrade --cask codex",
-        "official-native": "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
-        "npm-global": "npm install -g @openai/codex@latest",
-        "mise": "mise up codex"
+        "homebrew-cask": ["brew upgrade --cask codex"],
+        "official-native": ["curl -fsSL https://chatgpt.com/codex/install.sh | sh"],
+        "npm-global": ["npm install -g @openai/codex@latest"],
+        "mise": ["mise up codex"]
       }
     },
     {
@@ -287,13 +428,15 @@
       "optional": false,
       "single_source_strict": true,
       "install": {
-        "macos": "curl -fsSL https://claude.ai/install.sh | bash",
-        "linux": "curl -fsSL https://claude.ai/install.sh | bash"
+        "macos": ["curl -fsSL https://claude.ai/install.sh | bash"],
+        "linux": ["curl -fsSL https://claude.ai/install.sh | bash"],
+        "windows": ["irm https://claude.ai/install.ps1 | iex"]
       },
       "upgrade": {
-        "official-native": "claude update",
-        "homebrew-cask": "brew upgrade --cask claude-code",
-        "npm-global": "npm install -g @anthropic-ai/claude-code@latest"
+        "official-native": ["claude update"],
+        "homebrew-cask": ["brew upgrade --cask claude-code"],
+        "winget": ["winget upgrade -e --id Anthropic.ClaudeCode"],
+        "npm-global": ["npm install -g @anthropic-ai/claude-code@latest"]
       }
     },
     {
@@ -303,16 +446,23 @@
       "binary": "docker",
       "version_cmd": ["docker", "--version"],
       "optional": true,
+      "manual_only": ["linux"],
       "install": {
-        "macos": "brew install --cask docker-desktop",
-        "linux": "echo 'Follow official Docker Engine repository steps in launch/Environment.md section 9.1'"
+        "macos": ["brew install --cask docker-desktop"],
+        "windows": ["winget install -e --id Docker.DockerDesktop"]
       },
       "upgrade": {
-        "homebrew-cask": "brew upgrade --cask docker-desktop",
-        "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin",
-        "system-pkg-dnf": "sudo dnf upgrade -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"
+        "homebrew-cask": ["brew upgrade --cask docker-desktop"],
+        "winget": ["winget upgrade -e --id Docker.DockerDesktop"],
+        "system-pkg-apt": [
+          "sudo apt-get update",
+          "sudo apt-get install -y --only-upgrade docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"
+        ],
+        "system-pkg-dnf": [
+          "sudo dnf upgrade -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"
+        ]
       },
-      "manual_hint": "Docker Desktop requires GUI approval on macOS; Linux Engine setup uses official repo in Environment.md section 9.1"
+      "manual_hint": "Linux Docker Engine uses official repository setup in launch/Environment.md; macOS/Windows Docker Desktop requires first-launch GUI approval"
     },
     {
       "id": "magpie",
@@ -321,13 +471,14 @@
       "binary": "magpie",
       "version_cmd": ["magpie", "--version"],
       "optional": true,
+      "platforms": ["macos", "linux"],
       "install": {
-        "macos": "curl -fsSL https://usemagpie.ai/install.sh | sh",
-        "linux": "curl -fsSL https://usemagpie.ai/install.sh | sh -s -- --tui"
+        "macos": ["curl -fsSL https://usemagpie.ai/install.sh | sh"],
+        "linux": ["curl -fsSL https://usemagpie.ai/install.sh | sh -s -- --tui"]
       },
       "upgrade": {
-        "official-native": "magpie update",
-        "official-standalone": "magpie update"
+        "official-native": ["magpie update"],
+        "official-standalone": ["magpie update"]
       }
     },
     {
@@ -338,11 +489,10 @@
       "version_cmd": ["mihomo", "-v"],
       "optional": true,
       "platforms": ["linux"],
-      "install": {
-        "linux": "echo 'Follow launch/Proxy.md section 2 to install Mihomo binary and configure subscription'"
-      },
+      "manual_only": ["linux"],
+      "install": {},
       "upgrade": {},
-      "manual_hint": "Replace ~/.local/bin/mihomo from GitHub Releases and restart mihomo.service (see launch/Proxy.md)"
+      "manual_hint": "Follow launch/Proxy.md to install ~/.local/bin/mihomo from GitHub Releases and configure subscription"
     }
   ]
 }

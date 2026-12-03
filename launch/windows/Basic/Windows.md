@@ -1,23 +1,104 @@
 # Windows 基础环境配置
 
-记录 Windows 下常见基础开发工具（JDK、Make、Neo4j）的安装方法与环境变量配置图解。
+记录 Windows 客户端的必备基础工具（Visual Studio Code 默认文本编辑器、Git 与 Git LFS）以及常见开发工具（JDK、Make、Neo4j）的安装方法与环境变量配置图解。
 
 > **快捷提示**：Windows 10/11 已内置 `winget`，若无需自定义安装目录，可直接通过 `winget` 一键安装并自动配置 `PATH`；需要指定版本或手工排查环境变量时，按下方图文步骤操作即可。
 
-## 1. JDK
+## 1. Visual Studio Code（设为默认文本编辑器）
 
-### 1.1 版本与概念速记
+### 1.1 官方渠道安装
+
+优先使用 `winget` 安装（自动配置 `code` 命令行入口到 `PATH`；日常通过 VS Code 应用内自更新或 `winget upgrade -e --id Microsoft.VisualStudioCode` 升级）：
+
+```powershell
+winget install -e --id Microsoft.VisualStudioCode
+```
+
+> 若改用 [Visual Studio Code 官网](https://code.visualstudio.com/) 图形安装器，安装向导中务必勾选 **“添加到 PATH”** 与 **“将 Code 注册为受支持的文件类型的编辑器”**。
+
+### 1.2 设为默认文本编辑器
+
+完成以下三步，使 Git、PowerShell 与 Windows 资源管理器统一使用 VS Code 打开纯文本与代码文件：
+
+1. **配置 Git 默认编辑器**（重开终端使 `code` 生效后执行）：
+
+```powershell
+git config --global core.editor "code --wait"
+```
+
+2. **配置 PowerShell 默认编辑器环境变量**（幂等写入 `$PROFILE`）：
+
+```powershell
+if (!(Test-Path -Path $PROFILE)) {
+  New-Item -ItemType File -Path $PROFILE -Force | Out-Null
+}
+if (-not (Select-String -Path $PROFILE -Pattern '# >>> life-note editor >>>' -Quiet)) {
+  Add-Content -Path $PROFILE -Value @'
+
+# >>> life-note editor >>>
+$env:EDITOR = "code --wait"
+$env:VISUAL = "code --wait"
+# <<< life-note editor <<<
+'@
+}
+```
+
+3. **配置 Windows 系统默认应用**（受 Windows 10/11 文件关联保护限制，需人工在系统设置中确认）：
+   - 打开 **设置 › 应用 › 默认应用**，搜索并进入 **Visual Studio Code**，将 `.txt`、`.md`、`.json`、`.yaml`、`.yml`、`.toml`、`.ini`、`.log` 等常见纯文本与代码后缀的默认打开方式设为 **Visual Studio Code**；
+   - 或在资源管理器中右键目标文件 → **打开方式 › 选择其他应用 › Visual Studio Code › 始终**。
+
+### 1.3 验收
+
+```powershell
+code --version
+git config --global --get core.editor
+```
+
+---
+
+## 2. Git 与 Git LFS
+
+Windows 客户端链路同样需要安装并初始化 **Git LFS**，避免拉取含大文件（模型权重、二进制素材等）的仓库时只检出指针文本。
+
+### 2.1 官方渠道安装与初始化
+
+```powershell
+# 安装 Git for Windows（内置 Git LFS）
+winget install -e --id Git.Git
+
+# 如本机已有 Git 但缺少或需单独升级 Git LFS，可补装独立包：
+# winget install -e --id GitHub.GitLFS
+
+# 重开终端后，为当前用户注册全局 Git LFS 钩子（必做）
+git lfs install
+```
+
+### 2.2 验收
+
+```powershell
+git --version
+git lfs version
+git config --global --get filter.lfs.process
+```
+
+确认最后一行输出 `git-lfs filter-process` 即代表全局 LFS 钩子已生效。
+
+---
+
+## 3. JDK
+
+### 3.1 版本与概念速记
 
 - **开发直接装 JDK**：JDK（Java Development Kit）已内置运行环境（JRE）与虚拟机（JVM）；JDK 11 及以上版本不再单独分发 JRE。
 - **版本选择**：一般开发优先选择长期支持版（LTS，如 JDK 17 / JDK 21），也可使用开源发行版 Eclipse Temurin。
 
-### 1.2 快捷安装（winget，可选）
+### 3.2 快捷安装（winget，可选）
 
 ```powershell
 winget install --id EclipseAdoptium.Temurin.21.JDK -e
 ```
 
-### 1.3 手动安装与环境变量配置
+### 3.3 手动安装与环境变量配置
 
 1. 前往 [Oracle Java Archive](https://www.oracle.com/cn/java/technologies/downloads/archive/) 下载对应版本安装器：
 
@@ -44,15 +125,15 @@ winget install --id EclipseAdoptium.Temurin.21.JDK -e
 
 ---
 
-## 2. Make
+## 4. Make
 
-### 2.1 快捷安装（winget，可选）
+### 4.1 快捷安装（winget，可选）
 
 ```powershell
 winget install --id GnuWin32.Make -e
 ```
 
-### 2.2 手动安装与环境变量配置
+### 4.2 手动安装与环境变量配置
 
 1. 前往 [GnuWin32 Make 官网](https://gnuwin32.sourceforge.net/packages/make.htm) 下载安装器：
 
@@ -72,7 +153,7 @@ winget install --id GnuWin32.Make -e
 
 ---
 
-## 3. Neo4j
+## 5. Neo4j
 
 1. 先按上文完成 JDK 安装，并确认与 Neo4j 所需 Java 版本匹配，参见 [Neo4j Java 版本要求](https://neo4j.com/docs/operations-manual/5/installation/requirements/#deployment-requirements-java)：
 

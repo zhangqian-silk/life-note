@@ -4,6 +4,7 @@
 import importlib.util
 import json
 import pathlib
+import plistlib
 import tempfile
 import unittest
 from unittest import mock
@@ -21,11 +22,16 @@ spec.loader.exec_module(envctl)
 class EnvctlTests(unittest.TestCase):
     def test_manifest_schema(self):
         data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(data["schema_version"], 1)
+        self.assertEqual(data["schema_version"], 2)
         ids = [t["id"] for t in data["tools"]]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate tool IDs in tools.json")
-        for required in ("git", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "codex", "claude"):
+        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "codex", "claude", "iterm2", "code", "duti", "xcodes"):
             self.assertIn(required, ids)
+        for tool in data["tools"]:
+            for steps in (tool.get("install") or {}).values():
+                self.assertIsInstance(steps, list, f"{tool['id']} install steps must be list")
+            for steps in (tool.get("upgrade") or {}).values():
+                self.assertIsInstance(steps, list, f"{tool['id']} upgrade steps must be list")
 
     def test_channel_classification(self):
         home = "/Users/alice"
@@ -72,6 +78,26 @@ class EnvctlTests(unittest.TestCase):
             "npm-global",
         )
         self.assertEqual(
+            envctl.classify_channel(
+                "code",
+                "/opt/homebrew/bin/code",
+                "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+                "brew",
+                home,
+            ),
+            "homebrew-cask",
+        )
+        self.assertEqual(
+            envctl.classify_channel(
+                "code",
+                "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+                "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+                "brew",
+                home,
+            ),
+            "app-bundle",
+        )
+        self.assertEqual(
             envctl.classify_channel("git", "/usr/bin/git", "/usr/bin/git", "apt", home),
             "system-pkg-apt",
         )
@@ -108,6 +134,91 @@ class EnvctlTests(unittest.TestCase):
         self.assertIn("127.0.0.1", page)
         self.assertIn("Codex CLI", page)
         self.assertIn("Claude Code", page)
+
+    def test_app_bundle_inspection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            app = root / "iTerm.app"
+            contents = app / "Contents"
+            contents.mkdir(parents=True)
+            with (contents / "Info.plist").open("wb") as f:
+                plistlib.dump({"CFBundleShortVersionString": "3.7.9"}, f)
+
+            installed, ver, chan = envctl.inspect_app_bundle(str(app), "iterm2", caskroom_dirs=(str(root / "Caskroom"),))
+            self.assertTrue(installed)
+            self.assertEqual(ver, "3.7.9")
+            self.assertEqual(chan, "app-bundle")
+
+            (root / "Caskroom" / "iterm2").mkdir(parents=True)
+            installed2, ver2, chan2 = envctl.inspect_app_bundle(str(app), "iterm2", caskroom_dirs=(str(root / "Caskroom"),))
+            self.assertTrue(installed2)
+            self.assertEqual(ver2, "3.7.9")
+            self.assertEqual(chan2, "homebrew-cask")
+
+    def test_iterm2_dynamic_profile_manifest(self):
+        profile_path = ROOT / "launch" / "config" / "iterm2-profile.json"
+        data = json.loads(profile_path.read_text(encoding="utf-8"))
+        self.assertIn("Profiles", data)
+        self.assertGreaterEqual(len(data["Profiles"]), 1)
+        prof = data["Profiles"][0]
+        self.assertEqual(prof["Guid"], "5F3A7B10-8C4E-4A92-B6E1-202612030001")
+        self.assertIn("MesloLGSNerdFontMono-Regular", prof["Normal Font"])
+        self.assertTrue(prof["Draw Powerline Glyphs"])
+        self.assertIn("Background Color", prof)
+
+    def test_cross_platform_command_selection_and_windows_lookup(self):
+        data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        by_id = {t["id"]: t for t in data["tools"]}
+
+        # macOS iTerm2 expands {repo_root} into dynamic profile copy steps
+        mac_steps, mac_manual = envctl.pick_install_steps(by_id["iterm2"], {"os": "macos", "pkg_manager": "brew"})
+        self.assertFalse(mac_manual)
+        self.assertGreaterEqual(len(mac_steps), 4)
+        self.assertIn("launch/config/iterm2-profile.json", mac_steps[2])
+        self.assertNotIn("{repo_root}", mac_steps[2])
+
+        # Linux Docker Engine is explicitly manual_only instead of echoing a placeholder
+        lin_steps, lin_manual = envctl.pick_install_steps(by_id["docker"], {"os": "linux", "pkg_manager": "apt"})
+        self.assertTrue(lin_manual)
+        self.assertEqual(lin_steps, [])
+
+        # Windows VS Code & Claude Code resolve to native winget / PowerShell commands
+        win_code, win_manual = envctl.pick_install_steps(by_id["code"], {"os": "windows", "pkg_manager": "winget"})
+        self.assertFalse(win_manual)
+        self.assertEqual(win_code[0], "winget install -e --id Microsoft.VisualStudioCode")
+        win_claude, _ = envctl.pick_install_steps(by_id["claude"], {"os": "windows", "pkg_manager": "winget"})
+        self.assertEqual(win_claude, ["irm https://claude.ai/install.ps1 | iex"])
+
+        # Shell invocation picks bash on Unix and PowerShell on Windows
+        self.assertEqual(envctl.build_shell_invocation("git --version", "linux"), ["bash", "-lc", "git --version"])
+        win_inv = envctl.build_shell_invocation("git --version", "windows")
+        self.assertEqual(win_inv[1:], ["-NoProfile", "-Command", "git --version"])
+
+        # Windows executable lookup handles .exe/.cmd extensions and skips 0-byte WindowsApps python stub
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            stub_dir = root / "Microsoft" / "WindowsApps"
+            real_dir = root / "Python312"
+            vscode_dir = root / "AppData" / "Local" / "Programs" / "Microsoft VS Code" / "bin"
+            stub_dir.mkdir(parents=True)
+            real_dir.mkdir(parents=True)
+            vscode_dir.mkdir(parents=True)
+            (stub_dir / "python.exe").write_bytes(b"")
+            (real_dir / "python.exe").write_bytes(b"MZ")
+            (vscode_dir / "code.cmd").write_text("@echo off\n", encoding="utf-8")
+
+            py_found = envctl.find_all_executables("python", [str(stub_dir), str(real_dir)], os_key="windows")
+            self.assertEqual(py_found, [str(real_dir / "python.exe")])
+            code_found = envctl.find_all_executables("code", [str(vscode_dir)], os_key="windows")
+            self.assertEqual(code_found, [str(vscode_dir / "code.cmd")])
+            self.assertEqual(
+                envctl.classify_channel("code", r"C:\Users\alice\AppData\Local\Programs\Microsoft VS Code\bin\code.cmd", None, "winget", r"C:\Users\alice", os_key="windows"),
+                "winget",
+            )
+            self.assertEqual(
+                envctl.classify_channel("codex", r"C:\Users\alice\AppData\Roaming\npm\codex.cmd", None, "winget", r"C:\Users\alice", os_key="windows"),
+                "npm-global",
+            )
 
     def test_upgrade_blocks_on_conflict(self):
         fake_snap = {

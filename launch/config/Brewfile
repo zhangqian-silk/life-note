@@ -1,12 +1,13 @@
 # macOS workstation default Homebrew manifest (without mise)
 # Usage: brew bundle --file=launch/config/Brewfile
-# Routine upgrades: brew update && brew upgrade && brew upgrade --cask codex
+# Routine upgrades: brew update && brew upgrade && brew upgrade --cask codex xcodes-app
+# (VS Code updates itself in-app or via `brew upgrade --cask visual-studio-code`)
 #
 # Single-source rule:
 # - If you opt into mise (launch/config/mise.toml), comment out the runtimes and
 #   cross-platform CLIs managed by mise below to avoid duplicate copies in PATH.
 # - node@24 is keg-only; ensure "$HOMEBREW_PREFIX/opt/node@24/bin" is in PATH
-#   (see launch/Zsh.md section 8.1 branch A).
+#   (see launch/Zsh.md section 8.1).
 
 # Base tools
 brew "git"
@@ -30,6 +31,16 @@ brew "zoxide"
 brew "ripgrep"
 brew "jq"
 brew "gh"
+
+# Desktop client defaults (iTerm2 terminal + VS Code default editor + macOS UTI helper)
+cask "iterm2"
+cask "visual-studio-code"
+brew "duti"
+
+# Apple / Xcode version management (open-source Xcodes CLI + aria2 downloader + GUI app)
+brew "xcodes"
+brew "aria2"
+cask "xcodes-app"
 
 # Terminal font for Powerlevel10k
 cask "font-meslo-lg-nerd-font"
