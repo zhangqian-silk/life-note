@@ -1,0 +1,45 @@
+# macOS workstation default Homebrew manifest (without mise)
+# Usage: brew bundle --file=launch/config/Brewfile
+# Routine upgrades: brew update && brew upgrade && brew upgrade --cask codex
+#
+# Single-source rule:
+# - If you opt into mise (launch/config/mise.toml), comment out the runtimes and
+#   cross-platform CLIs managed by mise below to avoid duplicate copies in PATH.
+# - node@24 is keg-only; ensure "$HOMEBREW_PREFIX/opt/node@24/bin" is in PATH
+#   (see launch/Zsh.md section 8.1 branch A).
+
+# Base tools
+brew "git"
+brew "git-lfs"
+brew "wget"
+brew "tmux"
+brew "tree"
+brew "htop"
+brew "rsync"
+brew "pkgconf"
+
+# Core runtimes & package managers (default baseline: Node 24 LTS + Python 3.12)
+brew "node@24"
+brew "python@3.12"
+brew "pnpm"
+brew "uv"
+
+# General developer CLIs
+brew "fzf"
+brew "zoxide"
+brew "ripgrep"
+brew "jq"
+brew "gh"
+
+# Terminal font for Powerlevel10k
+cask "font-meslo-lg-nerd-font"
+
+# AI Coding CLI (macOS default for Codex; Claude Code defaults to official native installer)
+cask "codex"
+
+# Optional components (uncomment as needed; choose only ONE source per tool)
+# brew "go"
+# brew "mise"                  # optional multi-version manager
+# cask "claude-code"           # alternative to official native installer (no auto-update)
+# cask "docker-desktop"        # optional Docker Desktop
+# cask "clash-verge-rev"       # optional desktop proxy (skip when 4/4 direct network works)
