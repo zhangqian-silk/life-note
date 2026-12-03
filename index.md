@@ -26,10 +26,10 @@ features:
     title: 日常生活
     details: 营养、健康与值得长期保存的生活经验。
     link: /daily/营养元素
-  - icon: 🀄
-    title: 麻将牌效
-    details: 从基础牌型到五组理论和实战决策的学习笔记。
-    link: /麻将/牌效/牌效率
+  - icon: 🎮
+    title: 游戏娱乐
+    details: 日麻牌效率、实战策略，以及 Steam 市场实用工具。
+    link: /games/mahjong/牌效率
 ---
 
 <div class="home-intro">
@@ -47,7 +47,7 @@ features:
       <strong>营养元素与补剂</strong>
       <span>按场景整理的维生素、矿物质和补剂指南</span>
     </a>
-    <a class="quick-link-card" href="./麻将/牌效/牌效率.html">
+    <a class="quick-link-card" href="./games/mahjong/牌效率.html">
       <strong>麻将牌效率</strong>
       <span>五组理论、有效牌与一向听决策的快速入口</span>
     </a>

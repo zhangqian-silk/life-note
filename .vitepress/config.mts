@@ -28,14 +28,8 @@ export default defineConfig({
       { text: '首页', link: '/' },
       { text: '旅行攻略', link: '/travel/青岛' },
       { text: '开发环境', link: '/launch/Bootstrap' },
-      {
-        text: '日常生活',
-        items: [
-          { text: '营养元素与补剂', link: '/daily/营养元素' },
-          { text: 'Steam 市场与挂刀', link: '/others/steam' }
-        ]
-      },
-      { text: '麻将牌效', link: '/麻将/牌效/牌效率' },
+      { text: '日常生活', link: '/daily/营养元素' },
+      { text: '游戏娱乐', link: '/games/mahjong/牌效率' },
       { text: '实用网站', link: '/web' }
     ],
     sidebar: {
@@ -78,43 +72,39 @@ export default defineConfig({
         {
           text: '日常生活',
           items: [
-            { text: '营养元素与补剂', link: '/daily/营养元素' },
-            { text: 'Steam 市场与挂刀', link: '/others/steam' }
+            { text: '营养元素与补剂', link: '/daily/营养元素' }
           ]
         }
       ],
-      '/others/': [
+      '/games/': [
         {
-          text: '日常生活',
+          text: '麻将',
           items: [
-            { text: '营养元素与补剂', link: '/daily/营养元素' },
-            { text: 'Steam 市场与挂刀', link: '/others/steam' }
-          ]
-        }
-      ],
-      '/麻将/': [
-        {
-          text: '牌效',
-          items: [
-            { text: '牌效率', link: '/麻将/牌效/牌效率' },
-            { text: '实战策略', link: '/麻将/牌效/实战策略' }
+            { text: '牌效率', link: '/games/mahjong/牌效率' },
+            { text: '实战策略', link: '/games/mahjong/实战策略' }
           ]
         },
         {
           text: '星野 Poteto 牌效课',
           collapsed: false,
           items: [
-            { text: '01 面子、搭子、数牌', link: '/麻将/牌效/星野Poteto/01-面子、搭子、数牌' },
-            { text: '02 字牌、序盘处理', link: '/麻将/牌效/星野Poteto/02-字牌、序盘处理' },
-            { text: '03 对子处理', link: '/麻将/牌效/星野Poteto/03-对子处理' },
-            { text: '04 向听数与听牌型', link: '/麻将/牌效/星野Poteto/04-向听数、有效牌、五种听牌型' },
-            { text: '05 对子复合型', link: '/麻将/牌效/星野Poteto/05-对子複合型、补强牌' },
-            { text: '06 两嵌与四连型', link: '/麻将/牌效/星野Poteto/06-两崁(135)、四连型(3456)' },
-            { text: '07 中膨型与亚两面', link: '/麻将/牌效/星野Poteto/07-中膨型(3445)、亚两面(3345)' },
-            { text: '08 螺丝型', link: '/麻将/牌效/星野Poteto/08-螺丝型(3444)' },
-            { text: '09 跳张型', link: '/麻将/牌效/星野Poteto/09-跳张型(1345)' },
-            { text: '10 五组理论', link: '/麻将/牌效/星野Poteto/10-五组理论、一向听集中理论' },
-            { text: '11 有效牌重复', link: '/麻将/牌效/星野Poteto/11-有效牌重複' }
+            { text: '01 面子、搭子、数牌', link: '/games/mahjong/星野Poteto/01-面子、搭子、数牌' },
+            { text: '02 字牌、序盘处理', link: '/games/mahjong/星野Poteto/02-字牌、序盘处理' },
+            { text: '03 对子处理', link: '/games/mahjong/星野Poteto/03-对子处理' },
+            { text: '04 向听数与听牌型', link: '/games/mahjong/星野Poteto/04-向听数、有效牌、五种听牌型' },
+            { text: '05 对子复合型', link: '/games/mahjong/星野Poteto/05-对子复合型、补强牌' },
+            { text: '06 两嵌与四连型', link: '/games/mahjong/星野Poteto/06-两嵌(135)、四连型(3456)' },
+            { text: '07 中膨型与亚两面', link: '/games/mahjong/星野Poteto/07-中膨型(3445)、亚两面(3345)' },
+            { text: '08 螺丝型', link: '/games/mahjong/星野Poteto/08-螺丝型(3444)' },
+            { text: '09 跳张型', link: '/games/mahjong/星野Poteto/09-跳张型(1345)' },
+            { text: '10 五组理论', link: '/games/mahjong/星野Poteto/10-五组理论、一向听集中理论' },
+            { text: '11 有效牌重复', link: '/games/mahjong/星野Poteto/11-有效牌重复' }
+          ]
+        },
+        {
+          text: 'Steam',
+          items: [
+            { text: 'Steam 市场与挂刀', link: '/games/steam' }
           ]
         }
       ]
