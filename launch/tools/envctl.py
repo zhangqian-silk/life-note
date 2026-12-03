@@ -538,7 +538,7 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
         "shell_editor": os.environ.get("EDITOR", ""),
         "ssh_ed25519_exists": (home / ".ssh" / "id_ed25519").exists(),
         "tmux_conf_exists": (home / ".tmux.conf").is_file(),
-        "proxy_env_exists": (home / ".config" / "life-note" / "proxy.env").is_file(),
+        "proxy_env_exists": (home / ".config" / "silk-hub" / "proxy.env").is_file(),
     }
     if shutil.which("git"):
         try:
@@ -572,11 +572,11 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
             except (OSError, subprocess.TimeoutExpired):
                 pass
         persistence["linux_linger"] = linger_state
-        persistence["environment_d_proxy"] = (home / ".config" / "environment.d" / "80-life-note-proxy.conf").is_file()
+        persistence["environment_d_proxy"] = (home / ".config" / "environment.d" / "80-silk-hub-proxy.conf").is_file()
     elif host["os"] == "macos":
         persistence["zprofile_exists"] = (home / ".zprofile").is_file()
         persistence["iterm2_profile_ready"] = (
-            home / "Library" / "Application Support" / "iTerm2" / "DynamicProfiles" / "life-note.json"
+            home / "Library" / "Application Support" / "iTerm2" / "DynamicProfiles" / "silk-hub.json"
         ).is_file()
         fonts_dir = home / "Library" / "Fonts"
         persistence["meslo_nerd_font_installed"] = any(

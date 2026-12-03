@@ -1,12 +1,12 @@
 import { defineConfig } from 'vitepress'
 
-const repository = 'https://github.com/zhangqian-silk/life-note'
+const repository = 'https://github.com/zhangqian-silk/silk-hub'
 
 export default defineConfig({
-  title: 'Life Note',
+  title: 'Silk Hub',
   description: '旅行、生活、开发环境与兴趣学习的个人知识库',
   lang: 'zh-CN',
-  base: '/life-note/',
+  base: '/silk-hub/',
   lastUpdated: true,
   srcExclude: [
     'README.md',

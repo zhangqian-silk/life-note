@@ -1,8 +1,8 @@
-# Life Note
+# Silk Hub
 
 旅行、生活、开发环境与兴趣学习的个人知识库。内容使用 Markdown 编写，通过 VitePress 生成静态网站，并由 GitHub Actions 自动发布到 GitHub Pages。
 
-站点地址：<https://zhangqian-silk.github.io/life-note/>
+站点地址：<https://zhangqian-silk.github.io/silk-hub/>
 
 ## 发给 Persona / Agent 初始化新设备
 

@@ -2,7 +2,7 @@
 layout: home
 
 hero:
-  name: Life Note
+  name: Silk Hub
   text: 把走过的路与学到的事，整理成可以再次抵达的地方
   tagline: 旅行攻略、开发环境、日常生活与兴趣学习的个人知识库
   actions:
@@ -11,7 +11,7 @@ hero:
       link: /travel/青岛
     - theme: alt
       text: 查看 GitHub
-      link: https://github.com/zhangqian-silk/life-note
+      link: https://github.com/zhangqian-silk/silk-hub
 
 features:
   - icon: 🧭

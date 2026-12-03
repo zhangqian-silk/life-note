@@ -221,7 +221,7 @@ sudo env HTTP_PROXY="$HTTP_PROXY" HTTPS_PROXY="$HTTPS_PROXY" \
 
 下载 Docker 仓库密钥、安装系统包等命令同样处理；Fedora 换成相应的 `dnf` 命令。后台服务仍按下面的服务配置设置代理。
 
-将这些代理变量保存到本机 `~/.config/life-note/proxy.env`，合并进已有文件；该文件只记录本机代理地址与直连列表，不保存订阅链接。后续 [Zsh 配置](./Zsh.md) 会自动加载它：
+将这些代理变量保存到本机 `~/.config/silk-hub/proxy.env`，合并进已有文件；该文件只记录本机代理地址与直连列表，不保存订阅链接。后续 [Zsh 配置](./Zsh.md) 会自动加载它：
 
 ```bash
 python3 - <<'PY_ENV'
@@ -229,10 +229,10 @@ import os
 from pathlib import Path
 import shlex
 
-path = Path.home() / '.config/life-note/proxy.env'
+path = Path.home() / '.config/silk-hub/proxy.env'
 path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-start = '# >>> life-note proxy >>>'
-end = '# <<< life-note proxy <<<'
+start = '# >>> silk-hub proxy >>>'
+end = '# <<< silk-hub proxy <<<'
 names = ['SETUP_PROXY_URL', 'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy',
          'https_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy']
 block = start + '\n' + '\n'.join(
@@ -252,19 +252,19 @@ with path.open('a'):
 path.chmod(0o600)
 path.write_text(updated)
 PY_ENV
-. "$HOME/.config/life-note/proxy.env"
+. "$HOME/.config/silk-hub/proxy.env"
 ```
 
 ### Linux systemd 用户服务环境变量
 
-Linux 持久服务器上通过 `systemd --user` 启动的后台服务不会读取 `~/.zshrc`。如果希望用户级后台服务默认继承本机代理（同时保持回环和内网直连），写入 `~/.config/environment.d/80-life-note-proxy.conf` 并重载 systemd 用户管理器：
+Linux 持久服务器上通过 `systemd --user` 启动的后台服务不会读取 `~/.zshrc`。如果希望用户级后台服务默认继承本机代理（同时保持回环和内网直连），写入 `~/.config/environment.d/80-silk-hub-proxy.conf` 并重载 systemd 用户管理器：
 
 ```bash
 : "${SETUP_PROXY_URL:?先加载本机代理地址}"
 mkdir -p "$HOME/.config/environment.d"
 (
   umask 077
-  cat > "$HOME/.config/environment.d/80-life-note-proxy.conf" <<EOF_ENVD
+  cat > "$HOME/.config/environment.d/80-silk-hub-proxy.conf" <<EOF_ENVD
 HTTP_PROXY=$SETUP_PROXY_URL
 HTTPS_PROXY=$SETUP_PROXY_URL
 http_proxy=$SETUP_PROXY_URL
@@ -356,4 +356,4 @@ PY
 
 Clash Verge Rev 使用客户端的订阅更新和软件更新功能。Mihomo 更换官方二进制后重新执行配置检查并重启服务，保留现有订阅配置与缓存。
 
-停用时，先关闭客户端的系统代理，或执行 `systemctl --user disable --now mihomo.service`，再移除 `~/.config/life-note/proxy.env`、Linux 的 `~/.config/environment.d/80-life-note-proxy.conf`（并执行 `systemctl --user daemon-reload`）、Magpie 代理设置和 Docker 服务代理配置，恢复原值。
+停用时，先关闭客户端的系统代理，或执行 `systemctl --user disable --now mihomo.service`，再移除 `~/.config/silk-hub/proxy.env`、Linux 的 `~/.config/environment.d/80-silk-hub-proxy.conf`（并执行 `systemctl --user daemon-reload`）、Magpie 代理设置和 Docker 服务代理配置，恢复原值。
