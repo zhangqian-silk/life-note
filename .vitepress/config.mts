@@ -28,7 +28,13 @@ export default defineConfig({
       { text: '首页', link: '/' },
       { text: '旅行攻略', link: '/travel/青岛' },
       { text: '开发环境', link: '/launch/Bootstrap' },
-      { text: '日常生活', link: '/daily/营养元素' },
+      {
+        text: '日常生活',
+        items: [
+          { text: '营养元素与补剂', link: '/daily/营养元素' },
+          { text: 'Steam 市场与挂刀', link: '/others/steam' }
+        ]
+      },
       { text: '麻将牌效', link: '/麻将/牌效/牌效率' },
       { text: '实用网站', link: '/web' }
     ],
@@ -72,7 +78,17 @@ export default defineConfig({
         {
           text: '日常生活',
           items: [
-            { text: '营养元素与补剂', link: '/daily/营养元素' }
+            { text: '营养元素与补剂', link: '/daily/营养元素' },
+            { text: 'Steam 市场与挂刀', link: '/others/steam' }
+          ]
+        }
+      ],
+      '/others/': [
+        {
+          text: '日常生活',
+          items: [
+            { text: '营养元素与补剂', link: '/daily/营养元素' },
+            { text: 'Steam 市场与挂刀', link: '/others/steam' }
           ]
         }
       ],
