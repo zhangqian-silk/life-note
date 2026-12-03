@@ -12,12 +12,14 @@
       "install": {
         "macos": "brew install git",
         "apt": "sudo apt-get update && sudo apt-get install -y git",
-        "dnf": "sudo dnf install -y git"
+        "dnf": "sudo dnf install -y git",
+        "windows": "winget install -e --id Git.Git"
       },
       "upgrade": {
         "homebrew-formula": "brew upgrade git",
         "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade git",
-        "system-pkg-dnf": "sudo dnf upgrade -y git"
+        "system-pkg-dnf": "sudo dnf upgrade -y git",
+        "winget": "winget upgrade -e --id Git.Git"
       }
     },
     {
@@ -30,12 +32,14 @@
       "install": {
         "macos": "brew install git-lfs && git lfs install",
         "apt": "sudo apt-get update && sudo apt-get install -y git-lfs && git lfs install",
-        "dnf": "sudo dnf install -y git-lfs && git lfs install"
+        "dnf": "sudo dnf install -y git-lfs && git lfs install",
+        "windows": "winget install -e --id GitHub.GitLFS && git lfs install"
       },
       "upgrade": {
         "homebrew-formula": "brew upgrade git-lfs",
         "system-pkg-apt": "sudo apt-get update && sudo apt-get install -y --only-upgrade git-lfs",
-        "system-pkg-dnf": "sudo dnf upgrade -y git-lfs"
+        "system-pkg-dnf": "sudo dnf upgrade -y git-lfs",
+        "winget": "winget upgrade -e --id GitHub.GitLFS"
       }
     },
     {
@@ -343,6 +347,55 @@
       },
       "upgrade": {},
       "manual_hint": "Replace ~/.local/bin/mihomo from GitHub Releases and restart mihomo.service (see launch/Proxy.md)"
+    },
+    {
+      "id": "code",
+      "name": "Visual Studio Code",
+      "category": "editor",
+      "binary": "code",
+      "version_cmd": ["code", "--version"],
+      "optional": false,
+      "platforms": ["macos", "windows"],
+      "install": {
+        "macos": "brew install --cask visual-studio-code && git config --global core.editor 'code --wait'",
+        "windows": "winget install -e --id Microsoft.VisualStudioCode && git config --global core.editor 'code --wait'"
+      },
+      "upgrade": {
+        "homebrew-cask": "brew upgrade --cask visual-studio-code",
+        "winget": "winget upgrade -e --id Microsoft.VisualStudioCode"
+      },
+      "manual_hint": "VS Code also supports built-in in-app auto-updates; set OS default text file associations per launch/Environment.md (macOS duti) or launch/windows/Basic/Windows.md (Windows Default Apps)"
+    },
+    {
+      "id": "duti",
+      "name": "duti (macOS 默认文件关联)",
+      "category": "editor",
+      "binary": "duti",
+      "version_cmd": ["duti", "-V"],
+      "optional": false,
+      "platforms": ["macos"],
+      "install": {
+        "macos": "brew install duti"
+      },
+      "upgrade": {
+        "homebrew-formula": "brew upgrade duti"
+      }
+    },
+    {
+      "id": "xcodes",
+      "name": "Xcodes CLI (Xcode 版本管理)",
+      "category": "apple",
+      "binary": "xcodes",
+      "version_cmd": ["xcodes", "version"],
+      "optional": false,
+      "platforms": ["macos"],
+      "install": {
+        "macos": "brew install xcodes aria2 && brew install --cask xcodes-app"
+      },
+      "upgrade": {
+        "homebrew-formula": "brew upgrade xcodes && brew upgrade --cask xcodes-app"
+      },
+      "manual_hint": "Downloading Xcode versions via xcodes requires interactive Apple ID authentication"
     }
   ]
 }

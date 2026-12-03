@@ -24,7 +24,7 @@ class EnvctlTests(unittest.TestCase):
         self.assertEqual(data["schema_version"], 1)
         ids = [t["id"] for t in data["tools"]]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate tool IDs in tools.json")
-        for required in ("git", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "codex", "claude"):
+        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "codex", "claude", "code", "duti", "xcodes"):
             self.assertIn(required, ids)
 
     def test_channel_classification(self):
@@ -70,6 +70,26 @@ class EnvctlTests(unittest.TestCase):
                 home,
             ),
             "npm-global",
+        )
+        self.assertEqual(
+            envctl.classify_channel(
+                "code",
+                "/opt/homebrew/bin/code",
+                "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+                "brew",
+                home,
+            ),
+            "homebrew-cask",
+        )
+        self.assertEqual(
+            envctl.classify_channel(
+                "code",
+                "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+                "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+                "brew",
+                home,
+            ),
+            "app-bundle",
         )
         self.assertEqual(
             envctl.classify_channel("git", "/usr/bin/git", "/usr/bin/git", "apt", home),

@@ -46,6 +46,8 @@ CATEGORY_LABELS = {
     "base": "底座工具",
     "runtime": "运行时",
     "cli": "通用 CLI",
+    "editor": "桌面编辑器",
+    "apple": "Apple / Xcode",
     "ai": "AI CLI",
     "container": "容器",
     "gateway": "模型网关",
@@ -81,6 +83,8 @@ def detect_host() -> dict[str, Any]:
 
     if os_key == "macos":
         pkg_mgr = "brew" if (shutil.which("brew") or Path("/opt/homebrew/bin/brew").exists() or Path("/usr/local/bin/brew").exists()) else "none"
+    elif os_key == "windows":
+        pkg_mgr = "winget" if shutil.which("winget") else "none"
     elif os_key == "linux":
         os_release = Path("/etc/os-release")
         if os_release.is_file():
@@ -186,6 +190,10 @@ def classify_channel(
         return "nvm"
     if "/Caskroom/" in rb:
         return "homebrew-cask"
+    if ".app/Contents/" in rb:
+        if ep.startswith(("/opt/homebrew/bin/", "/usr/local/bin/")):
+            return "homebrew-cask"
+        return "app-bundle"
     if "/opt/homebrew/" in combined or "/usr/local/Cellar/" in rb or "/usr/local/opt/" in combined:
         return "homebrew-formula"
     if has_sub(".local/share/claude/versions", rb):
@@ -373,6 +381,9 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
     # 4. Persistence checks
     persistence: dict[str, Any] = {
         "git_identity_set": False,
+        "git_lfs_initialized": False,
+        "git_core_editor": "",
+        "shell_editor": os.environ.get("EDITOR", ""),
         "ssh_ed25519_exists": (home / ".ssh" / "id_ed25519").exists(),
         "tmux_conf_exists": (home / ".tmux.conf").is_file(),
         "proxy_env_exists": (home / ".config" / "life-note" / "proxy.env").is_file(),
@@ -381,7 +392,11 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
         try:
             u_name = subprocess.run(["git", "config", "--global", "--get", "user.name"], capture_output=True, text=True, timeout=3, check=False).stdout.strip()
             u_email = subprocess.run(["git", "config", "--global", "--get", "user.email"], capture_output=True, text=True, timeout=3, check=False).stdout.strip()
+            lfs_proc = subprocess.run(["git", "config", "--global", "--get", "filter.lfs.process"], capture_output=True, text=True, timeout=3, check=False).stdout.strip()
+            core_editor = subprocess.run(["git", "config", "--global", "--get", "core.editor"], capture_output=True, text=True, timeout=3, check=False).stdout.strip()
             persistence["git_identity_set"] = bool(u_name and u_email)
+            persistence["git_lfs_initialized"] = bool(lfs_proc)
+            persistence["git_core_editor"] = core_editor
         except (OSError, subprocess.TimeoutExpired):
             pass
 
@@ -502,10 +517,12 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
         f".zshenv={'有' if zsh_info['zshenv_exists'] else '无'}"
     )
     pers = env["persistence"]
+    editor_desc = pers.get("git_core_editor") or pers.get("shell_editor") or "未设"
     if host["os"] == "linux":
         print(
             f"- 持久化: Linger={pers.get('linux_linger', 'unknown')} / "
             f"Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
+            f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
             f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
             f"tmux.conf={'有' if pers['tmux_conf_exists'] else '无'}"
         )
@@ -513,6 +530,8 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
         print(
             f"- 持久化: .zprofile={'有' if pers.get('zprofile_exists') else '无'} / "
             f"Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
+            f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
+            f"默认编辑器={editor_desc} / "
             f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'}"
         )
     if "network_probe" in env:
@@ -557,7 +576,8 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
         ("包管理器", host["pkg_manager"]),
         ("bootstrap-node 残留", "干净" if env["bootstrap_node_clean"] else "发现残留"),
         ("Zsh / P10k", f"OMZ {'✓' if zsh['oh_my_zsh'] else '✗'} · P10k {'✓' if zsh['powerlevel10k'] else '✗'} · .zshenv {'✓' if zsh['zshenv_exists'] else '✗'}"),
-        ("Git / SSH", f"Git {'✓' if pers['git_identity_set'] else '✗'} · ed25519 {'✓' if pers['ssh_ed25519_exists'] else '✗'}"),
+        ("Git / LFS / SSH", f"Git {'✓' if pers['git_identity_set'] else '✗'} · LFS钩子 {'✓' if pers.get('git_lfs_initialized') else '✗'} · ed25519 {'✓' if pers['ssh_ed25519_exists'] else '✗'}"),
+        ("默认文本编辑器", pers.get("git_core_editor") or pers.get("shell_editor") or "未设置"),
     ]
     if host["os"] == "linux":
         meta_items.append(("Linux Linger", str(pers.get("linux_linger", "unknown"))))
