@@ -19,6 +19,7 @@ import http.server
 import json
 import os
 import platform
+import plistlib
 import re
 import shutil
 import socket
@@ -46,6 +47,7 @@ CATEGORY_LABELS = {
     "base": "底座工具",
     "runtime": "运行时",
     "cli": "通用 CLI",
+    "terminal": "桌面终端",
     "editor": "桌面编辑器",
     "apple": "Apple / Xcode",
     "ai": "AI CLI",
@@ -269,6 +271,36 @@ def redact_path(path_str: str | None, home: str, real_home: str | None = None) -
     return path_str
 
 
+def inspect_app_bundle(
+    app_path: str,
+    cask_token: str | None = None,
+    caskroom_dirs: tuple[str, ...] = ("/opt/homebrew/Caskroom", "/usr/local/Caskroom"),
+) -> tuple[bool, str | None, str]:
+    bundle = Path(app_path)
+    if not bundle.is_dir():
+        return False, None, "missing"
+
+    version_raw: str | None = None
+    info_plist = bundle / "Contents" / "Info.plist"
+    if info_plist.is_file():
+        try:
+            with info_plist.open("rb") as f:
+                data = plistlib.load(f)
+            raw = data.get("CFBundleShortVersionString") or data.get("CFBundleVersion")
+            if isinstance(raw, str) and raw.strip():
+                version_raw = raw.strip()
+        except Exception:
+            version_raw = None
+
+    channel = "app-bundle"
+    if cask_token:
+        for base in caskroom_dirs:
+            if (Path(base) / cask_token).exists():
+                channel = "homebrew-cask"
+                break
+    return True, version_raw, channel
+
+
 def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[str, Any]]:
     home = str(Path.home())
     real_home = os.path.realpath(home)
@@ -280,12 +312,19 @@ def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[s
         if platforms and host["os"] not in platforms:
             continue
 
-        all_paths = find_all_executables(tool["binary"], path_entries)
-        installed = len(all_paths) > 0
-        entrypoint = all_paths[0] if installed else None
-        real_binary = os.path.realpath(entrypoint) if entrypoint else None
-        channel = classify_channel(tool["id"], entrypoint, real_binary, host["pkg_manager"], home, real_home)
-        version_raw = run_version_cmd(tool["version_cmd"], entrypoint) if installed and entrypoint else None
+        if tool.get("app_path") and not tool.get("binary"):
+            app_path = tool["app_path"]
+            installed, version_raw, channel = inspect_app_bundle(app_path, tool.get("cask_token"))
+            all_paths = [app_path] if installed else []
+            entrypoint = app_path if installed else None
+            real_binary = os.path.realpath(app_path) if installed else None
+        else:
+            all_paths = find_all_executables(tool["binary"], path_entries)
+            installed = len(all_paths) > 0
+            entrypoint = all_paths[0] if installed else None
+            real_binary = os.path.realpath(entrypoint) if entrypoint else None
+            channel = classify_channel(tool["id"], entrypoint, real_binary, host["pkg_manager"], home, real_home)
+            version_raw = run_version_cmd(tool["version_cmd"], entrypoint) if installed and entrypoint else None
         semver = parse_semver(version_raw)
         version_short = ".".join(str(x) for x in semver) if semver else (version_raw or "")
 

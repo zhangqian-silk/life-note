@@ -32,7 +32,8 @@ brew "ripgrep"
 brew "jq"
 brew "gh"
 
-# Desktop client defaults (VS Code as default text editor + macOS UTI helper)
+# Desktop client defaults (iTerm2 terminal + VS Code default editor + macOS UTI helper)
+cask "iterm2"
 cask "visual-studio-code"
 brew "duti"
 

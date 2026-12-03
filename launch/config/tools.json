@@ -349,6 +349,22 @@
       "manual_hint": "Replace ~/.local/bin/mihomo from GitHub Releases and restart mihomo.service (see launch/Proxy.md)"
     },
     {
+      "id": "iterm2",
+      "name": "iTerm2",
+      "category": "terminal",
+      "app_path": "/Applications/iTerm.app",
+      "cask_token": "iterm2",
+      "optional": false,
+      "platforms": ["macos"],
+      "install": {
+        "macos": "brew install --cask iterm2"
+      },
+      "upgrade": {
+        "homebrew-cask": "brew upgrade --cask iterm2"
+      },
+      "manual_hint": "iTerm2 supports built-in auto-updates; set Font to MesloLGS NF in Settings -> Profiles -> Text"
+    },
+    {
       "id": "code",
       "name": "Visual Studio Code",
       "category": "editor",

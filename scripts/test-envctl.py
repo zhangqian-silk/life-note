@@ -4,6 +4,7 @@
 import importlib.util
 import json
 import pathlib
+import plistlib
 import tempfile
 import unittest
 from unittest import mock
@@ -24,7 +25,7 @@ class EnvctlTests(unittest.TestCase):
         self.assertEqual(data["schema_version"], 1)
         ids = [t["id"] for t in data["tools"]]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate tool IDs in tools.json")
-        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "codex", "claude", "code", "duti", "xcodes"):
+        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "codex", "claude", "iterm2", "code", "duti", "xcodes"):
             self.assertIn(required, ids)
 
     def test_channel_classification(self):
@@ -128,6 +129,26 @@ class EnvctlTests(unittest.TestCase):
         self.assertIn("127.0.0.1", page)
         self.assertIn("Codex CLI", page)
         self.assertIn("Claude Code", page)
+
+    def test_app_bundle_inspection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            app = root / "iTerm.app"
+            contents = app / "Contents"
+            contents.mkdir(parents=True)
+            with (contents / "Info.plist").open("wb") as f:
+                plistlib.dump({"CFBundleShortVersionString": "3.7.9"}, f)
+
+            installed, ver, chan = envctl.inspect_app_bundle(str(app), "iterm2", caskroom_dirs=(str(root / "Caskroom"),))
+            self.assertTrue(installed)
+            self.assertEqual(ver, "3.7.9")
+            self.assertEqual(chan, "app-bundle")
+
+            (root / "Caskroom" / "iterm2").mkdir(parents=True)
+            installed2, ver2, chan2 = envctl.inspect_app_bundle(str(app), "iterm2", caskroom_dirs=(str(root / "Caskroom"),))
+            self.assertTrue(installed2)
+            self.assertEqual(ver2, "3.7.9")
+            self.assertEqual(chan2, "homebrew-cask")
 
     def test_upgrade_blocks_on_conflict(self):
         fake_snap = {

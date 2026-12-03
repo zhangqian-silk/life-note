@@ -406,6 +406,10 @@ curl -fLo "MesloLGS_NF_Bold_Italic.ttf" \
 fc-cache -fv
 ```
 
+iTerm2（macOS 推荐终端，通过 `brew install --cask iterm2` 安装）字体配置：
+
+- 打开 **Settings（`⌘,`）› Profiles › Text › Font**，选择 `MesloLGS NF`（如使用连字可勾选 **Use ligatures**）。
+
 VS Code 终端字体配置：
 
 ```json
