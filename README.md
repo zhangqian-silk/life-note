@@ -4,10 +4,17 @@
 
 站点地址：<https://zhangqian-silk.github.io/life-note/>
 
+## 发给 Persona / Agent 初始化新设备
+
+直接把本仓库地址发给你的 **Persona 助手**，即可触发端到端引导流程：
+
+1. Persona 阅读 [新机冷启动](launch/Bootstrap.md) 顶部的「总控接管协议」，主动给你生成当前 Hub 的新设备配对命令与极简引导 Agent 安装步骤（先 5 秒探测 GitHub / Google / OpenAI / Anthropic 连通性，能直连则跳过代理）。
+2. 新设备接入 Persona 后，由 Persona 通过 `file_transfer` 同步非敏感配置模板，再调用 `task_plan` 远程操控新设备按 [持久化环境配置手册](launch/Environment.md) 自动完成安装与验收。
+
 ## 内容导航
 
 - `travel/`：城市景点、餐厅、路线和旅行贴士。
-- `launch/`：默认面向 Linux / macOS，分两步入口：先按 [新机冷启动](launch/Bootstrap.md) 在纯净电脑上拉起引导 Agent（支持无代理镜像、API Key 直连、代理环境变量与 Persona Link 远程接管），再把 [持久化环境配置（Agent 手册）](launch/Environment.md) 交给 Agent 按 4 层架构 + `launch/config/mise.toml` 完成 [代理配置](launch/Proxy.md)、[Zsh 环境](launch/Zsh.md)、持久化底座与 Magpie 接入。
+- `launch/`：默认面向 Linux / macOS，分两步入口：先按 [新机冷启动](launch/Bootstrap.md) 完成 5 秒外网探测并拉起引导 Agent 或接入 Persona Link，再把 [持久化环境配置（Agent 手册）](launch/Environment.md) 交给 Agent 按 4 层架构 + `launch/config/mise.toml` 完成 [按需代理](launch/Proxy.md)、[Zsh 环境](launch/Zsh.md)、持久化底座与 Magpie 接入。
 - `launch/windows/`：[Windows 专区](launch/windows/index.md)，集中保存 Windows 基础环境与 PotPlayer 等软件配置。
 - `daily/`：营养与日常生活笔记。
 - `麻将/`：麻将牌效率理论和实战策略。
