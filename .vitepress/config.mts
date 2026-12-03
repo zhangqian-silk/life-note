@@ -80,25 +80,9 @@ export default defineConfig({
         {
           text: '麻将',
           items: [
-            { text: '牌效率', link: '/games/mahjong/牌效率' },
-            { text: '实战策略', link: '/games/mahjong/实战策略' }
-          ]
-        },
-        {
-          text: '星野 Poteto 牌效课',
-          collapsed: false,
-          items: [
-            { text: '01 面子、搭子、数牌', link: '/games/mahjong/星野Poteto/01-面子、搭子、数牌' },
-            { text: '02 字牌、序盘处理', link: '/games/mahjong/星野Poteto/02-字牌、序盘处理' },
-            { text: '03 对子处理', link: '/games/mahjong/星野Poteto/03-对子处理' },
-            { text: '04 向听数与听牌型', link: '/games/mahjong/星野Poteto/04-向听数、有效牌、五种听牌型' },
-            { text: '05 对子复合型', link: '/games/mahjong/星野Poteto/05-对子复合型、补强牌' },
-            { text: '06 两嵌与四连型', link: '/games/mahjong/星野Poteto/06-两嵌(135)、四连型(3456)' },
-            { text: '07 中膨型与亚两面', link: '/games/mahjong/星野Poteto/07-中膨型(3445)、亚两面(3345)' },
-            { text: '08 螺丝型', link: '/games/mahjong/星野Poteto/08-螺丝型(3444)' },
-            { text: '09 跳张型', link: '/games/mahjong/星野Poteto/09-跳张型(1345)' },
-            { text: '10 五组理论', link: '/games/mahjong/星野Poteto/10-五组理论、一向听集中理论' },
-            { text: '11 有效牌重复', link: '/games/mahjong/星野Poteto/11-有效牌重复' }
+            { text: '基础牌效与单张取舍', link: '/games/mahjong/牌效率' },
+            { text: '复合牌型与进张图鉴', link: '/games/mahjong/复合牌型' },
+            { text: '全局构筑与实战策略', link: '/games/mahjong/实战策略' }
           ]
         },
         {

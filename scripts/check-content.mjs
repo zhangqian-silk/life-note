@@ -38,18 +38,8 @@ const navigationTargets = [
   'games/steam.md',
   'web.md',
   'games/mahjong/牌效率.md',
-  'games/mahjong/实战策略.md',
-  'games/mahjong/星野Poteto/01-面子、搭子、数牌.md',
-  'games/mahjong/星野Poteto/02-字牌、序盘处理.md',
-  'games/mahjong/星野Poteto/03-对子处理.md',
-  'games/mahjong/星野Poteto/04-向听数、有效牌、五种听牌型.md',
-  'games/mahjong/星野Poteto/05-对子复合型、补强牌.md',
-  'games/mahjong/星野Poteto/06-两嵌(135)、四连型(3456).md',
-  'games/mahjong/星野Poteto/07-中膨型(3445)、亚两面(3345).md',
-  'games/mahjong/星野Poteto/08-螺丝型(3444).md',
-  'games/mahjong/星野Poteto/09-跳张型(1345).md',
-  'games/mahjong/星野Poteto/10-五组理论、一向听集中理论.md',
-  'games/mahjong/星野Poteto/11-有效牌重复.md'
+  'games/mahjong/复合牌型.md',
+  'games/mahjong/实战策略.md'
 ]
 
 // Matches VitePress (@mdit-vue/shared) slugify implementation
