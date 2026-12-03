@@ -33,6 +33,7 @@ from typing import Any
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent.parent
 DEFAULT_MANIFEST = SCRIPT_DIR.parent / "config" / "tools.json"
 VERSION_RE = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
 
@@ -145,19 +146,66 @@ def search_path_entries(extra_dirs: list[str] | None = None) -> list[str]:
     return result
 
 
-def find_all_executables(binary: str, path_entries: list[str] | None = None) -> list[str]:
+def is_windows_store_stub(candidate: str, binary: str) -> bool:
+    if binary.lower() not in ("python", "python3"):
+        return False
+    norm = candidate.replace("/", "\\").lower()
+    if "\\microsoft\\windowsapps\\" not in norm:
+        return False
+    try:
+        return os.path.getsize(candidate) == 0
+    except OSError:
+        return True
+
+
+def find_all_executables(
+    binary: str,
+    path_entries: list[str] | None = None,
+    os_key: str | None = None,
+    pathext: str | None = None,
+) -> list[str]:
     entries = path_entries if path_entries is not None else search_path_entries()
+    target_os = os_key or ("windows" if platform.system() == "Windows" else platform.system().lower())
     found: list[str] = []
     seen_real: set[str] = set()
+
+    if target_os == "windows":
+        raw_exts = pathext if pathext is not None else os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+        exts = [e.strip() for e in raw_exts.split(";") if e.strip()]
+        has_ext = os.path.splitext(binary)[1].lower() in {e.lower() for e in exts}
+        if has_ext:
+            names = [binary]
+        else:
+            seen_names: set[str] = set()
+            names = []
+            for ext in exts:
+                for variant in (ext.lower(), ext):
+                    cand = f"{binary}{variant}"
+                    if cand not in seen_names:
+                        seen_names.add(cand)
+                        names.append(cand)
+            names.append(binary)
+    else:
+        names = [binary]
+
     for directory in entries:
-        candidate = os.path.join(directory, binary)
-        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+        for name in names:
+            candidate = os.path.join(directory, name)
+            if not os.path.isfile(candidate):
+                continue
+            if target_os == "windows":
+                if is_windows_store_stub(candidate, binary):
+                    continue
+            elif not os.access(candidate, os.X_OK):
+                continue
             real = os.path.realpath(candidate)
             # Deduplicate identical symlinks pointing to the exact same resolved binary
             # while still preserving distinct installations in different directories.
             if real not in seen_real:
                 seen_real.add(real)
                 found.append(candidate)
+                if target_os == "windows":
+                    break
     return found
 
 
@@ -168,6 +216,7 @@ def classify_channel(
     host_pkg_mgr: str,
     home: str | None = None,
     real_home: str | None = None,
+    os_key: str | None = None,
 ) -> str:
     if not entrypoint:
         return "missing"
@@ -178,41 +227,52 @@ def classify_channel(
     ep = os.path.normpath(entrypoint)
     rb = os.path.normpath(real_binary or entrypoint)
     combined = f"{ep} {rb}"
+    combined_posix = combined.replace("\\", "/")
+    rb_posix = rb.replace("\\", "/")
+    ep_posix = ep.replace("\\", "/")
+    is_win = (os_key == "windows") or (len(ep) >= 2 and ep[1] == ":") or ("\\" in entrypoint)
 
-    def has_sub(sub: str, target: str = combined) -> bool:
-        return any(f"{h}/{sub}" in target for h in home_variants)
+    def has_sub(sub: str, target: str = combined_posix) -> bool:
+        return any(f"{h.replace(chr(92), '/')}/{sub}" in target for h in home_variants)
 
     if has_sub(".local/bootstrap-node"):
         return "bootstrap-node"
     if has_sub(".local/share/mise"):
         return "mise"
-    if "/node_modules/" in rb:
+    if "/node_modules/" in rb_posix or "/appdata/roaming/npm/" in combined_posix.lower():
         return "npm-global"
     if has_sub(".nvm"):
         return "nvm"
-    if "/Caskroom/" in rb:
+    if is_win:
+        low = combined_posix.lower()
+        if "/.local/bin/" in low or "/appdata/local/claude/" in low or "/.claude/" in low:
+            return "official-native"
+        if "/microsoft/winget/" in low or "/program files/" in low or "/program files (x86)/" in low or "/appdata/local/programs/" in low:
+            return "winget" if host_pkg_mgr == "winget" else "windows-installer"
+        return "custom"
+    if "/Caskroom/" in rb_posix:
         return "homebrew-cask"
-    if ".app/Contents/" in rb:
-        if ep.startswith(("/opt/homebrew/bin/", "/usr/local/bin/")):
+    if ".app/Contents/" in rb_posix:
+        if ep_posix.startswith(("/opt/homebrew/bin/", "/usr/local/bin/")):
             return "homebrew-cask"
         return "app-bundle"
-    if "/opt/homebrew/" in combined or "/usr/local/Cellar/" in rb or "/usr/local/opt/" in combined:
+    if "/opt/homebrew/" in combined_posix or "/usr/local/Cellar/" in rb_posix or "/usr/local/opt/" in combined_posix:
         return "homebrew-formula"
-    if has_sub(".local/share/claude/versions", rb):
+    if has_sub(".local/share/claude/versions", rb_posix):
         return "official-native"
-    if has_sub(".codex/packages/standalone", rb):
+    if has_sub(".codex/packages/standalone", rb_posix):
         return "official-native"
     if has_sub(".fzf/"):
         return "official-git"
     if has_sub(".local/share/pnpm"):
         return "official-standalone"
-    if "/usr/local/go/" in combined:
+    if "/usr/local/go/" in combined_posix:
         return "official-tarball"
-    if any(ep.startswith(f"{h}/.local/bin/") for h in home_variants):
+    if any(ep_posix.startswith(f"{h.replace(chr(92), '/')}/.local/bin/") for h in home_variants):
         if tool_id in ("claude", "codex", "magpie"):
             return "official-native"
         return "official-standalone"
-    if ep.startswith(("/usr/bin/", "/bin/", "/usr/sbin/")):
+    if ep_posix.startswith(("/usr/bin/", "/bin/", "/usr/sbin/")):
         if host_pkg_mgr == "apt":
             return "system-pkg-apt"
         if host_pkg_mgr == "dnf":
@@ -240,19 +300,47 @@ def run_version_cmd(cmd: list[str], entrypoint: str) -> str | None:
         return None
 
 
-def pick_install_command(tool: dict[str, Any], host: dict[str, Any]) -> str | None:
-    install_map = tool.get("install", {})
+def normalize_commands(raw: str | list[str] | None, repo_root: Path = REPO_ROOT) -> list[str]:
+    if not raw:
+        return []
+    items = [raw] if isinstance(raw, str) else list(raw)
+    root_str = str(repo_root)
+    return [step.replace("{repo_root}", root_str) for step in items if step and step.strip()]
+
+
+def pick_install_steps(tool: dict[str, Any], host: dict[str, Any]) -> tuple[list[str], bool]:
     os_key = host["os"]
     pkg_mgr = host["pkg_manager"]
+    manual_only = tool.get("manual_only") or []
+    if os_key in manual_only or pkg_mgr in manual_only:
+        return [], True
+    install_map = tool.get("install", {})
+    raw: str | list[str] | None
     if os_key == "macos":
-        return install_map.get("macos")
-    if os_key == "linux":
-        return install_map.get(pkg_mgr) or install_map.get("linux")
-    return install_map.get(os_key)
+        raw = install_map.get("macos")
+    elif os_key == "linux":
+        raw = install_map.get(pkg_mgr) or install_map.get("linux")
+    else:
+        raw = install_map.get(os_key)
+    return normalize_commands(raw), False
 
 
-def pick_upgrade_command(tool: dict[str, Any], channel: str) -> str | None:
-    return tool.get("upgrade", {}).get(channel)
+def pick_upgrade_steps(tool: dict[str, Any], channel: str) -> list[str]:
+    return normalize_commands(tool.get("upgrade", {}).get(channel))
+
+
+def format_steps_display(steps: list[str], os_key: str) -> str | None:
+    if not steps:
+        return None
+    sep = "; " if os_key == "windows" else " && "
+    return sep.join(steps)
+
+
+def build_shell_invocation(step: str, os_key: str) -> list[str]:
+    if os_key == "windows":
+        pwsh = shutil.which("pwsh") or shutil.which("powershell") or "powershell"
+        return [pwsh, "-NoProfile", "-Command", step]
+    return ["bash", "-lc", step]
 
 
 def redact_path(path_str: str | None, home: str, real_home: str | None = None) -> str | None:
@@ -319,11 +407,20 @@ def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[s
             entrypoint = app_path if installed else None
             real_binary = os.path.realpath(app_path) if installed else None
         else:
-            all_paths = find_all_executables(tool["binary"], path_entries)
+            binary_name = (tool.get("binary_by_os") or {}).get(host["os"], tool["binary"])
+            all_paths = find_all_executables(binary_name, path_entries, os_key=host["os"])
             installed = len(all_paths) > 0
             entrypoint = all_paths[0] if installed else None
             real_binary = os.path.realpath(entrypoint) if entrypoint else None
-            channel = classify_channel(tool["id"], entrypoint, real_binary, host["pkg_manager"], home, real_home)
+            channel = classify_channel(
+                tool["id"],
+                entrypoint,
+                real_binary,
+                host["pkg_manager"],
+                home,
+                real_home,
+                os_key=host["os"],
+            )
             version_raw = run_version_cmd(tool["version_cmd"], entrypoint) if installed and entrypoint else None
         semver = parse_semver(version_raw)
         version_short = ".".join(str(x) for x in semver) if semver else (version_raw or "")
@@ -339,7 +436,15 @@ def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[s
                 warnings.append("命中临时 ~/.local/bootstrap-node，应切回正式渠道并清理")
             if len(all_paths) > 1:
                 distinct_channels = {
-                    classify_channel(tool["id"], p, os.path.realpath(p), host["pkg_manager"], home, real_home)
+                    classify_channel(
+                        tool["id"],
+                        p,
+                        os.path.realpath(p),
+                        host["pkg_manager"],
+                        home,
+                        real_home,
+                        os_key=host["os"],
+                    )
                     for p in all_paths
                 }
                 if tool.get("single_source_strict") or len(distinct_channels) > 1:
@@ -352,8 +457,10 @@ def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[s
                 status = "warn"
                 warnings.append(f"建议升级到主版本 {tool['target_major']} LTS")
 
-        install_cmd = pick_install_command(tool, host)
-        upgrade_cmd = pick_upgrade_command(tool, channel) if installed else None
+        install_steps, is_manual_only = pick_install_steps(tool, host)
+        upgrade_steps = pick_upgrade_steps(tool, channel) if installed else []
+        install_cmd = format_steps_display(install_steps, host["os"])
+        upgrade_cmd = format_steps_display(upgrade_steps, host["os"])
 
         results.append(
             {
@@ -369,6 +476,9 @@ def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[s
                 "entrypoint": redact_path(entrypoint, home, real_home),
                 "real_binary": redact_path(real_binary, home, real_home),
                 "all_paths": [redact_path(p, home, real_home) for p in all_paths],
+                "install_steps": install_steps,
+                "upgrade_steps": upgrade_steps,
+                "manual_only": is_manual_only,
                 "install_cmd": install_cmd,
                 "upgrade_cmd": upgrade_cmd,
                 "manual_hint": tool.get("manual_hint"),
@@ -554,15 +664,16 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
     env = snapshot["environment"]
     print()
     print("环境与持久化检查:")
-    print(f"- bootstrap-node 残留清理: {'通过' if env['bootstrap_node_clean'] else '发现残留 (~/.local/bootstrap-node)'}")
-    zsh_info = env["zsh_ecosystem"]
-    plugins_ok = all(zsh_info["plugins"].values())
-    print(
-        f"- Zsh 生态: OMZ={'有' if zsh_info['oh_my_zsh'] else '无'} / "
-        f"P10k={'有' if zsh_info['powerlevel10k'] else '无'} / "
-        f"插件={'齐全' if plugins_ok else '缺失'} / "
-        f".zshenv={'有' if zsh_info['zshenv_exists'] else '无'}"
-    )
+    if host["os"] != "windows":
+        print(f"- bootstrap-node 残留清理: {'通过' if env['bootstrap_node_clean'] else '发现残留 (~/.local/bootstrap-node)'}")
+        zsh_info = env["zsh_ecosystem"]
+        plugins_ok = all(zsh_info["plugins"].values())
+        print(
+            f"- Zsh 生态: OMZ={'有' if zsh_info['oh_my_zsh'] else '无'} / "
+            f"P10k={'有' if zsh_info['powerlevel10k'] else '无'} / "
+            f"插件={'齐全' if plugins_ok else '缺失'} / "
+            f".zshenv={'有' if zsh_info['zshenv_exists'] else '无'}"
+        )
     pers = env["persistence"]
     editor_desc = pers.get("git_core_editor") or pers.get("shell_editor") or "未设"
     if host["os"] == "linux":
@@ -573,13 +684,18 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
             f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
             f"tmux.conf={'有' if pers['tmux_conf_exists'] else '无'}"
         )
+    elif host["os"] == "windows":
+        print(
+            f"- 持久化: Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
+            f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
+            f"默认编辑器={editor_desc} / "
+            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'}"
+        )
     else:
-        iterm_extra = ""
-        if host["os"] == "macos":
-            iterm_extra = (
-                f" / iTerm2主题={'已导入' if pers.get('iterm2_profile_ready') else '未导入'}"
-                f" / Meslo字体={'有' if pers.get('meslo_nerd_font_installed') else '无'}"
-            )
+        iterm_extra = (
+            f" / iTerm2主题={'已导入' if pers.get('iterm2_profile_ready') else '未导入'}"
+            f" / Meslo字体={'有' if pers.get('meslo_nerd_font_installed') else '无'}"
+        )
         print(
             f"- 持久化: .zprofile={'有' if pers.get('zprofile_exists') else '无'} / "
             f"Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
@@ -627,11 +743,20 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
     meta_items = [
         ("操作系统", f"{host['distro']} ({host['arch']})"),
         ("包管理器", host["pkg_manager"]),
-        ("bootstrap-node 残留", "干净" if env["bootstrap_node_clean"] else "发现残留"),
-        ("Zsh / P10k", f"OMZ {'✓' if zsh['oh_my_zsh'] else '✗'} · P10k {'✓' if zsh['powerlevel10k'] else '✗'} · .zshenv {'✓' if zsh['zshenv_exists'] else '✗'}"),
-        ("Git / LFS / SSH", f"Git {'✓' if pers['git_identity_set'] else '✗'} · LFS钩子 {'✓' if pers.get('git_lfs_initialized') else '✗'} · ed25519 {'✓' if pers['ssh_ed25519_exists'] else '✗'}"),
-        ("默认文本编辑器", pers.get("git_core_editor") or pers.get("shell_editor") or "未设置"),
     ]
+    if host["os"] != "windows":
+        meta_items.extend(
+            [
+                ("bootstrap-node 残留", "干净" if env["bootstrap_node_clean"] else "发现残留"),
+                ("Zsh / P10k", f"OMZ {'✓' if zsh['oh_my_zsh'] else '✗'} · P10k {'✓' if zsh['powerlevel10k'] else '✗'} · .zshenv {'✓' if zsh['zshenv_exists'] else '✗'}"),
+            ]
+        )
+    meta_items.extend(
+        [
+            ("Git / LFS / SSH", f"Git {'✓' if pers['git_identity_set'] else '✗'} · LFS钩子 {'✓' if pers.get('git_lfs_initialized') else '✗'} · ed25519 {'✓' if pers['ssh_ed25519_exists'] else '✗'}"),
+            ("默认文本编辑器", pers.get("git_core_editor") or pers.get("shell_editor") or "未设置"),
+        ]
+    )
     if host["os"] == "linux":
         meta_items.append(("Linux Linger", str(pers.get("linux_linger", "unknown"))))
     elif host["os"] == "macos":
@@ -827,9 +952,11 @@ def run_install_or_upgrade(
     force: bool = False,
 ) -> int:
     snap = build_snapshot(manifest_path, check_net=False)
+    os_key = snap["host"]["os"]
     candidates = select_tools(snap["tools"], only, include_optional)
-    plan: list[tuple[dict[str, Any], str]] = []
+    plan: list[tuple[dict[str, Any], list[str]]] = []
     skipped: list[tuple[str, str]] = []
+    manual: list[tuple[str, str]] = []
     blocked: list[tuple[str, str]] = []
 
     for t in candidates:
@@ -837,11 +964,11 @@ def run_install_or_upgrade(
             if t["installed"] and not force:
                 skipped.append((t["id"], f"已安装 ({t['channel']}, {t['version']})，默认复用"))
                 continue
-            cmd = t["install_cmd"]
-            if not cmd:
-                blocked.append((t["id"], t["manual_hint"] or "当前平台无自动官方安装命令，请参考文档手动安装"))
+            steps = t.get("install_steps") or ([t["install_cmd"]] if t.get("install_cmd") else [])
+            if t.get("manual_only") or not steps:
+                manual.append((t["id"], t.get("manual_hint") or "当前平台需按文档手动安装"))
                 continue
-            plan.append((t, cmd))
+            plan.append((t, steps))
         else:  # upgrade
             if not t["installed"]:
                 skipped.append((t["id"], "未安装，跳过升级"))
@@ -849,27 +976,34 @@ def run_install_or_upgrade(
             if t["status"] == "conflict":
                 blocked.append((t["id"], "存在多来源冲突或 bootstrap-node 残留，请先清理冲突后再升级"))
                 continue
-            cmd = t["upgrade_cmd"]
-            if not cmd:
-                blocked.append((t["id"], t["manual_hint"] or f"当前渠道 {t['channel']} 暂无预设升级命令，请手动维护"))
+            steps = t.get("upgrade_steps") or ([t["upgrade_cmd"]] if t.get("upgrade_cmd") else [])
+            if not steps:
+                manual.append((t["id"], t.get("manual_hint") or f"当前渠道 {t['channel']} 暂无预设自动升级命令，请手动维护"))
                 continue
-            plan.append((t, cmd))
+            plan.append((t, steps))
 
     verb = "安装" if action == "install" else "升级"
     print(f"=== 官方渠道{verb}计划 ({snap['host']['distro']}) ===")
     for tid, reason in skipped:
         print(f"  [跳过] {tid:<10} {reason}")
+    for tid, reason in manual:
+        print(colorize(f"  [手动] {tid:<10} {reason}", "\033[33m"))
     for tid, reason in blocked:
-        print(colorize(f"  [阻断] {tid:<10} {reason}", "\033[33m"))
-    for t, cmd in plan:
-        print(colorize(f"  [执行] {t['id']:<10} -> {cmd}", "\033[36m"))
+        print(colorize(f"  [阻断] {tid:<10} {reason}", "\033[31m"))
+    for t, steps in plan:
+        if len(steps) == 1:
+            print(colorize(f"  [执行] {t['id']:<10} -> {steps[0]}", "\033[36m"))
+        else:
+            print(colorize(f"  [执行] {t['id']:<10} ({len(steps)} 步):", "\033[36m"))
+            for idx, step in enumerate(steps, 1):
+                print(colorize(f"           {idx}. {step}", "\033[36m"))
 
     if not plan:
         print(f"\n没有需要自动{verb}的项目。")
         return 1 if blocked else 0
 
     if dry_run:
-        print(f"\n当前为 --dry-run 预览模式，未执行任何变更。")
+        print("\n当前为 --dry-run 预览模式，未执行任何变更。")
         return 0
 
     if not confirm_action(f"\n确认按以上官方渠道执行 {len(plan)} 项{verb}吗？", assume_yes):
@@ -877,16 +1011,24 @@ def run_install_or_upgrade(
         return 1
 
     failed = 0
-    for t, cmd in plan:
+    for t, steps in plan:
         print(f"\n>>> 正在{verb} {t['name']} ({t['id']})...")
-        if "sudo " in cmd:
-            print("    提示：此步骤需要 sudo 权限，请按终端提示输入密码。")
-        proc = subprocess.run(["bash", "-lc", cmd], check=False)
-        if proc.returncode != 0:
-            failed += 1
-            print(colorize(f"<<< {t['id']} {verb}失败 (exit {proc.returncode})", "\033[31m"))
-        else:
+        tool_failed = False
+        for idx, step in enumerate(steps, 1):
+            if len(steps) > 1:
+                print(f"    [{idx}/{len(steps)}] {step}")
+            if "sudo " in step:
+                print("    提示：此步骤需要 sudo 权限，请按终端提示输入密码。")
+            proc = subprocess.run(build_shell_invocation(step, os_key), check=False)
+            if proc.returncode != 0:
+                tool_failed = True
+                failed += 1
+                print(colorize(f"<<< {t['id']} 第 {idx} 步{verb}失败 (exit {proc.returncode})，已中止该工具后续步骤", "\033[31m"))
+                break
+        if not tool_failed:
             print(colorize(f"<<< {t['id']} {verb}完成", "\033[32m"))
+            if t.get("manual_hint") and action == "install":
+                print(colorize(f"    提示：{t['manual_hint']}", "\033[33m"))
 
     print("\n执行完毕，建议运行 `envctl.py status` 复核版本与单来源状态。")
     return 1 if (failed or blocked) else 0
