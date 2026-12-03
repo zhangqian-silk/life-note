@@ -283,7 +283,7 @@ macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<p
 ```text
 请作为新设备初始化 Agent，完整阅读以下文档并按 launch/Environment.md 完成本机持久化环境配置：
 - 主手册：https://zhangqian-silk.github.io/life-note/launch/Environment.html
-  （配套分册：launch/AI-CLI.md、launch/Zsh.md、launch/Proxy.md、launch/config/tools.json；若本机已 clone life-note 仓库则直接读本地文件并优先使用 launch/tools/envctl.py）
+  （配套分册：launch/AI-CLI.md、launch/Skills.md、launch/Zsh.md、launch/Proxy.md、launch/config/tools.json；若本机已 clone life-note 仓库则直接读本地文件并优先使用 launch/tools/envctl.py）
 
 我的本次配置参数：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]

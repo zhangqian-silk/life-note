@@ -212,9 +212,10 @@ fi
   - 使用 `xcodes install <版本>` 或 `/Applications/Xcodes.app` 下载 Xcode 时需人工登录 Apple ID，初始化阶段装好管理器即可。
 - **Windows 客户端人工收尾**：按 [Windows 基础环境](./windows/Basic/Windows.md) 在系统 **设置 › 应用 › 默认应用** 将常见文本/代码后缀关联到 Visual Studio Code，并按需配置 PowerShell `$PROFILE` 的 `$env:EDITOR`、JDK / Make / Neo4j。
 
-### 4.4 AI CLI 收口与按需 Magpie 网关
+### 4.4 AI CLI 收口、Agent Skills 同步与按需 Magpie 网关
 
-Codex / Claude Code 的三层归属排查、清理 `~/.local/bootstrap-node` 以及可选 Magpie 网关接入，统一见专项手册 [AI CLI 与 Magpie 模型网关](./AI-CLI.md)。
+- Codex / Claude Code 的三层归属排查、清理 `~/.local/bootstrap-node` 以及可选 Magpie 网关接入，统一见专项手册 [AI CLI 与 Magpie 模型网关](./AI-CLI.md)。
+- 装好 AI CLI 后，运行 `python3 launch/tools/envctl.py skills status` 与 `skills sync` 同步仓库精选的 3 个高信噪比 Skill（`engineering-quality`、`frontend-design`、`web-verification`），并按需引入 `launch/config/global-agents-rules.md` 通用工程规则，详见 [Agent Skills 与工程规范](./Skills.md)。
 
 ### 4.5 Docker（可选）与服务器/工作站持久化底座
 
@@ -251,7 +252,7 @@ sudo systemctl enable --now docker
 
 每项检查结果必须且仅能归类为四种状态：**`通过`** / **`按选项跳过`** / **`待人工操作`** / **`失败`**。
 
-1. **维度 1 · 命令来源与版本**：运行 `python3 launch/tools/envctl.py status`，确认无 `MISSING` / `CONFLICT` / `BELOW_MIN`，且 `GitLFS钩子=已启用`、`bootstrap-node` 干净；macOS 另核验 `iTerm2主题=已导入`、`Meslo字体=有`、`duti -x txt` 与 `xcodes version`；Linux/macOS 运行 `claude doctor`。
+1. **维度 1 · 命令来源与版本**：运行 `python3 launch/tools/envctl.py status` 与 `skills status`，确认无 `MISSING` / `CONFLICT` / `BELOW_MIN`，且 `GitLFS钩子=已启用`、`bootstrap-node` 干净、精选 Skills 已对齐；macOS 另核验 `iTerm2主题=已导入`、`Meslo字体=有`、`duti -x txt` 与 `xcodes version`；Linux/macOS 运行 `claude doctor`。
 2. **维度 2 · Shell 与服务持久化**：
    - `zsh -n ~/.zshenv && zsh -n ~/.zshrc && zsh -n ~/.p10k.zsh`
    - 非交互 `zsh -c 'command -v node && command -v python3 && command -v uv && command -v codex && command -v claude'` 与交互登录 `zsh -lic 'print -r -- "$ZSH_THEME"; whence -w p10k'`

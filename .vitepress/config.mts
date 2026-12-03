@@ -12,7 +12,9 @@ export default defineConfig({
     'README.md',
     'agent.md',
     'travel/_prompt.md',
-    'docs/**/*.md'
+    'docs/**/*.md',
+    'launch/skills/**/*.md',
+    'launch/config/**/*.md'
   ],
   head: [
     ['meta', { name: 'theme-color', content: '#3451b2' }],
@@ -56,6 +58,7 @@ export default defineConfig({
             { text: '新机冷启动（人工直接复制）', link: '/launch/Bootstrap' },
             { text: '持久化环境配置（三端统一）', link: '/launch/Environment' },
             { text: 'AI CLI 与 Magpie 网关', link: '/launch/AI-CLI' },
+            { text: 'Agent Skills 与工程规范', link: '/launch/Skills' },
             { text: 'Zsh 与终端外观', link: '/launch/Zsh' },
             { text: '代理软件与订阅配置', link: '/launch/Proxy' }
           ]
