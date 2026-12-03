@@ -194,9 +194,9 @@ function lintMarkdown(relPath, content) {
       }
     }
 
-    // Rule 4: MD060 compact table pipes (no padding spaces adjacent to '|')
+    // Rule 4: MD060 compact table pipes (no padding spaces adjacent to unescaped '|')
     if (/^\|.*\|$/.test(line.trim())) {
-      const trimmed = line.trim()
+      const trimmed = line.trim().replace(/\\\|/g, '__ESCAPED_PIPE__')
       if (/\|\s+|\s+\|/.test(trimmed)) {
         issues.push(`${relPath}:${lineNo}: MD060 table should use compact pipe style (|cell|)`)
       }

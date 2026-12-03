@@ -1,12 +1,18 @@
-# Global cross-platform toolchain manifest managed by mise (macOS & Linux)
-# Copy or merge into ~/.config/mise/config.toml, then run: mise install
-# Routine upgrades: mise up
+# Optional cross-platform multi-version toolchain manifest managed by mise.
+# Default setup uses platform-native channels (macOS Homebrew / Linux official sources).
+# Enable this file ONLY when you want per-project version switching, version pinning,
+# or identical multi-machine reproduction across macOS & Linux:
+#   mkdir -p ~/.config/mise && cp launch/config/mise.toml ~/.config/mise/config.toml
+#   mise install
+# Routine upgrades: mise self-update && mise up
+#
+# Single-source rule: do NOT install the same tool via both mise and Homebrew/NodeSource.
 
 [settings]
 idiomatic_version_file_enable_tools = ["node", "python", "go"]
 
 [tools]
-# Language runtimes & package managers
+# Core language runtimes & package managers (kept on the same baseline as default route)
 node = "24"
 pnpm = "latest"
 python = "3.12"
@@ -19,8 +25,6 @@ ripgrep = "latest"
 jq = "latest"
 gh = "latest"
 
-# AI coding CLI (resolves to native binary via aqua:openai/codex, no npm needed)
-codex = "latest"
-
-# Optional runtimes (uncomment when needed on this machine)
+# Optional runtimes & CLIs (uncomment ONLY when needed and not managed by another channel)
 # go = "latest"
+# codex = "latest"  # resolves to native binary via aqua:openai/codex; avoid if using Homebrew cask or standalone installer
