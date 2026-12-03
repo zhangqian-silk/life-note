@@ -17,7 +17,7 @@
 - `launch/`：默认面向 Linux / macOS，分两步入口：先按 [新机冷启动](launch/Bootstrap.md) 完成 5 秒外网探测并拉起引导 Agent 或接入 Persona Link，再把 [持久化环境配置（Agent 手册）](launch/Environment.md) 交给 Agent 按 4 层架构 + `launch/config/mise.toml` 完成 [按需代理](launch/Proxy.md)、[Zsh 环境](launch/Zsh.md)、持久化底座与 Magpie 接入。
 - `launch/windows/`：[Windows 专区](launch/windows/index.md)，集中保存 Windows 基础环境与 PotPlayer 等软件配置。
 - `daily/`：营养与日常生活笔记。
-- `麻将/`：麻将牌效率理论和实战策略。
+- `games/`：游戏娱乐笔记，包含日麻牌效三篇体系指南（`games/mahjong/`）以及 Steam 市场工具（`games/steam.md`）。
 - `web.md`：实用网站收藏。
 
 ## 本地开发
