@@ -96,33 +96,40 @@
 
 ---
 
-## 4. 初始化自动化脚本设计说明
+## 4. 本地观测与官方渠道编排工具（`envctl.py`）
 
-本轮交付文档与声明式配置示例（`launch/config/Brewfile`、可选 `launch/config/mise.toml`、`launch/config/p10k.zsh.part-*`）。后续将本手册封装为自动化脚本（如 `scripts/init-machine.sh`）时，应遵守以下设计契约：
+仓库已自带零依赖的轻量 Python 3 工具 `launch/tools/envctl.py`（配套清单 `launch/config/tools.json`），**不做多版本切换或后台守护进程**，专注解决三件高 ROI 实事：
 
-### 4.1 独立可选开关与运行模式
+1. **统一本地观测与看板**：检查每个工具是否安装、命令入口（`command -v`）、实际二进制（`readlink -f`）、渠道归属、版本号、`which -a` 多来源冲突与基础持久化状态；支持终端表、脱敏 JSON（可直接接入 Persona 多机看板）与临时本地只读 Web 看板（仅监听 `127.0.0.1`，不常驻）。
+2. **官方渠道安装**：按平台（macOS Homebrew / Linux 官方源与独立脚本）预览并调用官方安装命令，默认复用已有健康安装。
+3. **按实际渠道升级**：根据探测到的每个工具实际安装渠道执行对应官方升级命令；发现多来源冲突或 `~/.local/bootstrap-node` 残留时自动阻断，防止跨渠道混装。
 
-- **独立可选功能开关**：
-  - `--with-git-ssh` / `--skip-git-ssh`
-  - `--with-gh-auth` / `--skip-gh-auth`
-  - `--with-docker` / `--skip-docker`
-  - `--with-go` / `--skip-go`
-  - `--with-magpie` / `--skip-magpie`
-  - `--with-proxy` / `--skip-proxy`（默认按第 5.2 节 `4/4` 探针自动决定）
-  - `--with-mise`（默认关闭；仅显式开启时启用附录 A 的多版本方案并跳过对应平台包管理器中的重复项）
-- **运行模式**：`--plan`（只读盘点并打印安装计划，不改系统）、默认执行、`--resume`（从上次人工暂停处续跑）、`--from <step>`（从指定步骤重跑）。
+常用命令（均可在任意目录运行，只读命令不修改系统）：
 
-### 4.2 七步执行流水线
+```bash
+# 1. 终端观测表（可加 --net 附带 4 站点网络层探测，加 --json 输出脱敏 JSON 供 Persona 看板消费）
+python3 launch/tools/envctl.py status
+python3 launch/tools/envctl.py status --json
 
-1. **只读盘点**：探测 OS、架构、`sudo` 能力、外网 `4/4` 可达性、`which -a` 全部目标命令路径、现有版本管理器与 `~/.local/bootstrap-node` 状态。
-2. **显示安装计划**：按盘点结果与开关打印三列清单——**复用现有**、**将安装/迁移**、**按选项跳过**，并提前列出需要本人操作的步骤。
-3. **仓库外备份**：将既有 Shell、Git、SSH、`tmux`、Codex、Claude 等配置复制到 `~/.config/life-note/backups/<YYYYMMDD-HHMMSS>/`（目录 `700`，敏感文件 `600`），绝不写入仓库目录。
-4. **单渠道安装**：按平台与选定渠道执行安装；若已有工具满足基线且无冲突则跳过，避免破坏现有可用环境。
-5. **幂等合并配置**：对 `.zshenv`、`.zprofile`、`.zshrc`、`.ssh/config`、`proxy.env`、`.gitignore_global` 的修改一律使用成对边界标记（如 `# >>> life-note path >>>` ... `# <<< life-note path <<<`）原地更新或追加，重复执行结果一致。
-6. **人工断点暂停与续跑**：
-   - 在 `~/.config/life-note/state.json`（权限 `600`）中仅记录步骤状态（`done` / `waiting_human` / `skipped` / `failed`）与实际安装来源，**绝不写入任何密钥、Token 或订阅 URL**。
-   - 遇到 **`sudo` 密码、macOS 系统弹窗（Xcode CLT / Docker Desktop）、浏览器登录（`gh` / ChatGPT / Claude）、SSH 密钥口令或 API Key / 订阅输入**时，将步骤标为 `waiting_human`，暂停并明确说明人工操作方法与续跑命令（`--resume`），同时允许跳过该步骤继续推进无依赖项。
-7. **四维验收与脱敏交接**：按第 11 节逐项输出无凭据验收报告。
+# 2. 启动临时本地只读 Web 看板（仅监听 127.0.0.1:8765，按 Ctrl+C 退出）
+python3 launch/tools/envctl.py dashboard
+
+# 3. 预览官方渠道安装计划 / 执行安装（默认仅处理缺失的必装项，--all 含可选项）
+python3 launch/tools/envctl.py plan
+python3 launch/tools/envctl.py install --dry-run --only codex,claude
+
+# 4. 按实际探测渠道预览或执行官方升级
+python3 launch/tools/envctl.py upgrade --dry-run
+```
+
+### 4.1 后续完整自动化脚本的扩展契约
+
+若进一步把全流程（含仓库外备份、幂等配置合并与人工断点续跑）封装进自动化脚本，需额外遵守：
+
+- **独立可选功能开关**：`--with-git-ssh`、`--with-gh-auth`、`--with-docker`、`--with-go`、`--with-magpie`、`--with-proxy`（默认按 4 站点探针判定）、`--with-mise`（默认关闭）。
+- **仓库外安全备份与幂等合并**：修改配置前备份至 `~/.config/life-note/backups/<YYYYMMDD-HHMMSS>/`（目录 `700`，敏感文件 `600`），所有配置片段以 `# >>> life-note ... >>>` 成对边界标记做幂等更新。
+- **人工断点暂停与续跑**：在 `~/.config/life-note/state.json`（权限 `600`，严禁存凭据）记录步骤状态（`done` / `waiting_human` / `skipped` / `failed`）；遇 `sudo` 密码、macOS 弹窗、浏览器 OAuth 登录、SSH 口令或凭据输入时暂停并提示人工操作，完成后支持 `--resume` 从该步续跑。
+- **四维验收与脱敏交接**：按第 11 节输出无凭据报告。
 
 ---
 
