@@ -25,7 +25,7 @@ class EnvctlTests(unittest.TestCase):
         self.assertEqual(data["schema_version"], 2)
         ids = [t["id"] for t in data["tools"]]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate tool IDs in tools.json")
-        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "codex", "claude", "iterm2", "code", "duti", "xcodes"):
+        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "gh", "codex", "claude", "iterm2", "code", "duti", "xcodes"):
             self.assertIn(required, ids)
         for tool in data["tools"]:
             for steps in (tool.get("install") or {}).values():
@@ -99,6 +99,10 @@ class EnvctlTests(unittest.TestCase):
         )
         self.assertEqual(
             envctl.classify_channel("git", "/usr/bin/git", "/usr/bin/git", "apt", home),
+            "system-pkg-apt",
+        )
+        self.assertEqual(
+            envctl.classify_channel("gh", "/usr/local/bin/gh", "/usr/bin/gh", "apt", home),
             "system-pkg-apt",
         )
 
@@ -277,6 +281,33 @@ class EnvctlTests(unittest.TestCase):
             # Legacy extra skill and hidden .system must never be deleted automatically
             self.assertTrue((legacy / "SKILL.md").is_file())
             self.assertTrue((hidden / "meta.txt").is_file())
+
+    def test_gh_auth_observation_in_environment(self):
+        host = {"os": "linux", "pkg_manager": "apt"}
+
+        def fake_which(cmd):
+            return "/usr/bin/gh" if cmd == "gh" else None
+
+        ok_proc = mock.Mock(returncode=0, stdout="Logged in to github.com\n", stderr="")
+        with mock.patch.object(envctl.shutil, "which", side_effect=fake_which), mock.patch.object(
+            envctl.subprocess, "run", return_value=ok_proc
+        ) as run_mock:
+            env = envctl.inspect_environment(host, check_net=False)
+            self.assertTrue(env["persistence"]["gh_authenticated"])
+            run_mock.assert_called_once()
+            self.assertEqual(run_mock.call_args[0][0], ["gh", "auth", "status"])
+            self.assertEqual(run_mock.call_args[1]["env"].get("GH_PROMPT_DISABLED"), "1")
+
+        fail_proc = mock.Mock(returncode=1, stdout="", stderr="not logged in")
+        with mock.patch.object(envctl.shutil, "which", side_effect=fake_which), mock.patch.object(
+            envctl.subprocess, "run", return_value=fail_proc
+        ):
+            env = envctl.inspect_environment(host, check_net=False)
+            self.assertFalse(env["persistence"]["gh_authenticated"])
+
+        with mock.patch.object(envctl.shutil, "which", return_value=None):
+            env = envctl.inspect_environment(host, check_net=False)
+            self.assertFalse(env["persistence"]["gh_authenticated"])
 
     def test_upgrade_blocks_on_conflict(self):
         fake_snap = {

@@ -275,7 +275,7 @@ def classify_channel(
         if tool_id in ("claude", "codex", "magpie"):
             return "official-native"
         return "official-standalone"
-    if ep_posix.startswith(("/usr/bin/", "/bin/", "/usr/sbin/")):
+    if ep_posix.startswith(("/usr/bin/", "/bin/", "/usr/sbin/")) or rb_posix.startswith(("/usr/bin/", "/bin/", "/usr/sbin/")):
         if host_pkg_mgr == "apt":
             return "system-pkg-apt"
         if host_pkg_mgr == "dnf":
@@ -518,7 +518,7 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
     # 3. Non-interactive zsh PATH check
     noninteractive_found: dict[str, bool] = {}
     if shutil.which("zsh"):
-        probe_tools = ["node", "python3", "uv", "fzf", "zoxide", "codex", "claude"]
+        probe_tools = ["node", "python3", "uv", "fzf", "zoxide", "gh", "codex", "claude"]
         script = " ; ".join(f'command -v {t} >/dev/null 2>&1 && echo "{t}=1" || echo "{t}=0"' for t in probe_tools)
         try:
             proc = subprocess.run(["zsh", "-c", script], capture_output=True, text=True, timeout=5, check=False)
@@ -537,6 +537,7 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
         "git_core_editor": "",
         "shell_editor": os.environ.get("EDITOR", ""),
         "ssh_ed25519_exists": (home / ".ssh" / "id_ed25519").exists(),
+        "gh_authenticated": False,
         "tmux_conf_exists": (home / ".tmux.conf").is_file(),
         "proxy_env_exists": (home / ".config" / "silk-hub" / "proxy.env").is_file(),
     }
@@ -549,6 +550,21 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
             persistence["git_identity_set"] = bool(u_name and u_email)
             persistence["git_lfs_initialized"] = bool(lfs_proc)
             persistence["git_core_editor"] = core_editor
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    if shutil.which("gh"):
+        try:
+            gh_env = dict(os.environ)
+            gh_env["GH_PROMPT_DISABLED"] = "1"
+            gh_proc = subprocess.run(
+                ["gh", "auth", "status"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+                env=gh_env,
+            )
+            persistence["gh_authenticated"] = gh_proc.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
             pass
 
@@ -685,6 +701,7 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
             f"Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
             f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
             f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
+            f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'} / "
             f"tmux.conf={'有' if pers['tmux_conf_exists'] else '无'}"
         )
     elif host["os"] == "windows":
@@ -692,7 +709,8 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
             f"- 持久化: Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
             f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
             f"默认编辑器={editor_desc} / "
-            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'}"
+            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
+            f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'}"
         )
     else:
         iterm_extra = (
@@ -704,7 +722,8 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
             f"Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
             f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
             f"默认编辑器={editor_desc}{iterm_extra} / "
-            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'}"
+            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
+            f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'}"
         )
     if "network_probe" in env:
         np = env["network_probe"]
@@ -756,7 +775,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
         )
     meta_items.extend(
         [
-            ("Git / LFS / SSH", f"Git {'✓' if pers['git_identity_set'] else '✗'} · LFS钩子 {'✓' if pers.get('git_lfs_initialized') else '✗'} · ed25519 {'✓' if pers['ssh_ed25519_exists'] else '✗'}"),
+            ("Git / LFS / SSH / gh", f"Git {'✓' if pers['git_identity_set'] else '✗'} · LFS钩子 {'✓' if pers.get('git_lfs_initialized') else '✗'} · ed25519 {'✓' if pers['ssh_ed25519_exists'] else '✗'} · gh {'✓' if pers.get('gh_authenticated') else '✗'}"),
             ("默认文本编辑器", pers.get("git_core_editor") or pers.get("shell_editor") or "未设置"),
         ]
     )
