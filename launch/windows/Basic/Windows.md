@@ -1,6 +1,6 @@
 # Windows 基础环境配置
 
-记录 Windows 客户端的必备基础工具（Visual Studio Code 默认文本编辑器、Git 与 Git LFS）以及常见开发工具（JDK、Make、Neo4j）的安装方法与环境变量配置图解。
+记录 Windows 客户端的必备基础工具（Visual Studio Code 默认文本编辑器、Git、Git LFS 与 GitHub CLI `gh`）以及常见开发工具（JDK、Make、Neo4j）的安装方法与环境变量配置图解。
 
 > **快捷提示**：Windows 10/11 已内置 `winget`，若无需自定义安装目录，可直接通过 `winget` 一键安装并自动配置 `PATH`；需要指定版本或手工排查环境变量时，按下方图文步骤操作即可。
 
@@ -56,15 +56,16 @@ git config --global --get core.editor
 
 ---
 
-## 2. Git 与 Git LFS
+## 2. Git、Git LFS 与 GitHub CLI（`gh`）
 
-Windows 客户端链路同样需要安装并初始化 **Git LFS**，避免拉取含大文件（模型权重、二进制素材等）的仓库时只检出指针文本。
+Windows 客户端链路同样需要安装并初始化 **Git LFS** 与 **GitHub CLI（`gh`）**，避免拉取大文件仓库时只检出指针文本，并统一通过 `gh` 管理 Issue / PR 与 Git 凭据。
 
 ### 2.1 官方渠道安装与初始化
 
 ```powershell
-# 安装 Git for Windows（内置 Git LFS）
+# 安装 Git for Windows（内置 Git LFS）与 GitHub CLI（gh）
 winget install -e --id Git.Git
+winget install -e --id GitHub.cli
 
 # 如本机已有 Git 但缺少或需单独升级 Git LFS，可补装独立包：
 # winget install -e --id GitHub.GitLFS
@@ -73,15 +74,30 @@ winget install -e --id Git.Git
 git lfs install
 ```
 
-### 2.2 验收
+### 2.2 GitHub CLI（`gh`）授权与 Git 凭据关联（可选，需人工交互）
+
+```powershell
+# 启动浏览器 OAuth 登录（桌面端默认走 HTTPS；如已配置本机 SSH 密钥可将 -p https 改为 -p ssh）
+gh auth status
+if ($LASTEXITCODE -ne 0) {
+  gh auth login -h github.com -p https --web
+}
+
+# 将 gh 注册为 Git 凭据助手，推拉私有仓库免反复输入凭据
+gh auth setup-git
+```
+
+### 2.3 验收
 
 ```powershell
 git --version
 git lfs version
 git config --global --get filter.lfs.process
+gh --version
+gh auth status
 ```
 
-确认最后一行输出 `git-lfs filter-process` 即代表全局 LFS 钩子已生效。
+确认 `filter.lfs.process` 输出 `git-lfs filter-process` 且 `gh --version` 正常返回（已完成登录时 `gh auth status` 与 `gh api user -q .login` 均应通过）。
 
 ---
 

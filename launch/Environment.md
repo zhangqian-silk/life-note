@@ -91,6 +91,7 @@ for f in \
   "$HOME/.zshrc" "$HOME/.zprofile" "$HOME/.zshenv" "$HOME/.bashrc" "$HOME/.profile" \
   "$HOME/.gitconfig" "$HOME/.gitignore_global" "$HOME/.ssh/config" "$HOME/.tmux.conf" \
   "$HOME/.config/mise/config.toml" \
+  "$HOME/.config/gh/config.yml" "$HOME/.config/gh/hosts.yml" \
   "$HOME/.codex/config.toml" "$HOME/.codex/auth.json" \
   "$HOME/.claude/settings.json" "$HOME/.claude.json"
 do
@@ -161,7 +162,9 @@ eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /usr/local/bin/brew shell
 - **外网分流（按 `status --net` 结果）**：`4/4` 全通**直接跳过代理**；直连受限时按 [代理软件与订阅配置](./Proxy.md) 接入已有代理或部署 Clash Verge Rev / Mihomo 后再继续。
 - **macOS `node@24` keg-only 提醒**：Homebrew 的 `node@24` 不会自动链到 `$HOMEBREW_PREFIX/bin`，由 [Zsh.md 第 8 节](./Zsh.md#_8-写入-zshenv-与-zshrc) 自动将 `$HOMEBREW_PREFIX/opt/node@24/bin` 与 `$HOMEBREW_PREFIX/opt/python@3.12/libexec/bin` 写入交互与非交互 PATH。
 
-### 4.2 Git 身份、SSH 密钥与 `gh` 授权（可选，需人工交互）
+### 4.2 Git 身份、SSH 密钥与 GitHub CLI（`gh`）授权（可选，需人工交互）
+
+#### 4.2.1 Git 身份与全局忽略
 
 先检查是否已有身份，不从登录名猜测：
 
@@ -187,6 +190,8 @@ done
 git config --global core.excludesfile "$HOME/.gitignore_global"
 ```
 
+#### 4.2.2 SSH 密钥
+
 若本机尚无 `ed25519` 密钥，暂停交由人工交互生成并设置口令（macOS 随后用 `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` 托管进 Keychain）：
 
 ```bash
@@ -202,7 +207,51 @@ if ! grep -q '# >>> silk-hub ssh >>>' "$HOME/.ssh/config"; then
 fi
 ```
 
-按需执行浏览器登录完成 GitHub CLI 授权：`gh auth status || gh auth login && gh auth setup-git`。
+#### 4.2.3 GitHub CLI（`gh`）登录、公钥上传与凭据关联
+
+`gh` 二进制已由 `envctl.py install` 按当前平台官方渠道必装（可单独执行 `python3 launch/tools/envctl.py install --only gh` 补齐）。若本机需要通过 CLI 管理 Issue / PR、上传 SSH 公钥或免密操作 HTTPS 仓库，按下面任一方式完成登录（需人工介入）：
+
+1. **方式 1 · 浏览器 OAuth 设备码登录（推荐，桌面与无浏览器 Linux 服务器通用）**：
+
+```bash
+# 已登录则跳过；-p ssh 会自动探测 ~/.ssh/id_ed25519.pub 并提示一键上传到 GitHub
+# 无浏览器 Linux 服务器无需本机开浏览器：在手机或个人电脑打开提示的 https://github.com/login/device 输入 8 位设备码即可
+gh auth status || gh auth login -h github.com -p ssh --web
+```
+
+2. **方式 2 · 无交互 / Personal Access Token 登录（可选，Classic PAT 至少需要 `repo`、`read:org`、`gist` 权限）**：
+
+```bash
+printf '请输入 GitHub Classic PAT（输入时不回显）: '
+stty -echo; IFS= read -r GH_PAT_INPUT; stty echo; printf '\n'
+printf '%s\n' "$GH_PAT_INPUT" | gh auth login -h github.com --with-token
+unset GH_PAT_INPUT
+```
+
+3. **协议统一、凭据助手与公钥补传**：
+
+```bash
+# 统一默认 Git 协议（未配置 SSH 时可改为 https），并注册 gh 为 Git 凭据助手
+gh config set git_protocol ssh
+gh auth setup-git
+
+# 若登录时跳过了自动上传公钥，且本机已生成 ~/.ssh/id_ed25519.pub，可一键补传：
+# （若提示缺少 admin:public_key 权限，先执行：gh auth refresh -h github.com -s admin:public_key）
+gh ssh-key add "$HOME/.ssh/id_ed25519.pub" --title "$(hostname)-ed25519"
+```
+
+4. **验收与安全提示**：
+
+```bash
+gh --version
+gh auth status
+gh api user -q .login
+# SSH 通道连通性验收（返回含 "successfully authenticated" 即表示通过；ssh -T 正常退出码为 1）
+ssh -T git@github.com || true
+```
+
+- **代理与环境**：受限网络下 `gh` 会继承当前终端的 `HTTPS_PROXY` / `NO_PROXY`；如用于自动化脚本或 Fine-grained PAT，也可通过环境变量 `GH_TOKEN` 注入。
+- **凭据隔离**：macOS / Windows 默认将 Token 存进系统钥匙串，无钥匙串的 Linux 会回退写入 `~/.config/gh/hosts.yml`（权限 `600`）；该文件属于敏感凭据，**严禁**同步到仓库或贴入交接报告。
 
 ### 4.3 Zsh 生态、终端外观与客户端人工收尾
 
@@ -255,10 +304,10 @@ sudo systemctl enable --now docker
 1. **维度 1 · 命令来源与版本**：运行 `python3 launch/tools/envctl.py status` 与 `skills status`，确认无 `MISSING` / `CONFLICT` / `BELOW_MIN`，且 `GitLFS钩子=已启用`、`bootstrap-node` 干净、精选 Skills 已对齐；macOS 另核验 `iTerm2主题=已导入`、`Meslo字体=有`、`duti -x txt` 与 `xcodes version`；Linux/macOS 运行 `claude doctor`。
 2. **维度 2 · Shell 与服务持久化**：
    - `zsh -n ~/.zshenv && zsh -n ~/.zshrc && zsh -n ~/.p10k.zsh`
-   - 非交互 `zsh -c 'command -v node && command -v python3 && command -v uv && command -v codex && command -v claude'` 与交互登录 `zsh -lic 'print -r -- "$ZSH_THEME"; whence -w p10k'`
+   - 非交互 `zsh -c 'command -v node && command -v python3 && command -v uv && command -v gh && command -v codex && command -v claude'` 与交互登录 `zsh -lic 'print -r -- "$ZSH_THEME"; whence -w p10k'`
    - Linux 查 `loginctl show-user "$USER" -p Linger`；启用了 Mihomo / Magpie 时查对应服务状态。
-3. **维度 3 · 账号授权**：核实 `git config --global user.name/email`、SSH 连通（`git ls-remote`）、`gh auth status`、Magpie 绑定与 macOS Xcodes Apple ID（未登录即记 `待人工操作`，不伪装通过）。
-4. **维度 4 · 真实请求**：启用 Docker 时跑 `docker run --rm hello-world`；双 AI CLI 按 [AI-CLI.md 第 4 节](./AI-CLI.md#_4-真实请求冒烟验收) 执行最小真实对话冒烟。
+3. **维度 3 · 账号授权**：核实 `git config --global user.name/email`、SSH 连通（`ssh -T git@github.com` / `git ls-remote`）、`gh auth status`（对应 `envctl.py status` 的 `gh授权` 状态）、Magpie 绑定与 macOS Xcodes Apple ID（未登录即记 `待人工操作`，不伪装通过）。
+4. **维度 4 · 真实请求**：启用 `gh` 登录时跑 `gh api user -q .login`；启用 Docker 时跑 `docker run --rm hello-world`；双 AI CLI 按 [AI-CLI.md 第 4 节](./AI-CLI.md#_4-真实请求冒烟验收) 执行最小真实对话冒烟。
 
 ### 5.2 脱敏交接报告模板
 
@@ -281,7 +330,7 @@ sudo systemctl enable --now docker
 - [状态] Git 身份与 SSH / gh auth status / Codex·Claude·Magpie 模型绑定 / Xcodes Apple ID
 
 ### 4. 真实请求
-- [状态] 网络层探针（X/4）｜Docker hello-world｜Magpie 健康检查｜codex exec 与 claude -p 真实回复
+- [状态] 网络层探针（X/4）｜gh api user（若启用）｜Docker hello-world｜Magpie 健康检查｜codex exec 与 claude -p 真实回复
 
 ### 待人工操作清单
 - <逐条列出需要机主后续完成的交互项及复检命令>
@@ -322,4 +371,4 @@ mise install && mise ls
 
 3. **Shell 集成与升级**：按 [Zsh.md 第 8.3 节](./Zsh.md#_8-3-进阶-仅在启用-mise-时调整-path) 补充 `mise/shims` 到 `.zshenv` 并在 `.zshrc` 激活；日常升级用 `mise self-update && mise up`。
 
-安装命令与上游渠道于 2026-12-03 核对；新设备执行时以各软件当前官方文档与实际帮助为准。
+安装命令与上游渠道于 2026-12-04 核对；新设备执行时以各软件当前官方文档与实际帮助为准。
