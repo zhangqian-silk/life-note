@@ -313,6 +313,102 @@
       }
     },
     {
+      "id": "gcloud",
+      "name": "Google Cloud CLI (GCP)",
+      "category": "google",
+      "binary": "gcloud",
+      "extra_dirs": ["~/.local/google-cloud-sdk/bin"],
+      "version_cmd": ["gcloud", "--version"],
+      "optional": true,
+      "install": {
+        "macos": ["brew install --cask gcloud-cli"],
+        "linux": [
+          "curl -fsSL https://sdk.cloud.google.com | bash -s -- --disable-prompts --install-dir=\"$HOME/.local\"",
+          "mkdir -p \"$HOME/.local/bin\"",
+          "ln -sf \"$HOME/.local/google-cloud-sdk/bin/gcloud\" \"$HOME/.local/bin/gcloud\"",
+          "ln -sf \"$HOME/.local/google-cloud-sdk/bin/gsutil\" \"$HOME/.local/bin/gsutil\""
+        ],
+        "windows": ["winget install -e --id Google.CloudSDK"]
+      },
+      "upgrade": {
+        "homebrew-cask": ["brew upgrade --cask gcloud-cli"],
+        "official-standalone": ["gcloud components update --quiet"],
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade google-cloud-cli"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y google-cloud-cli"],
+        "winget": ["winget upgrade -e --id Google.CloudSDK"]
+      },
+      "manual_hint": "Run gcloud auth login and gcloud auth application-default login interactively after installation"
+    },
+    {
+      "id": "colab",
+      "name": "Google Colab CLI",
+      "category": "google",
+      "binary": "colab",
+      "version_cmd": ["colab", "version"],
+      "optional": true,
+      "platforms": ["macos", "linux"],
+      "install": {
+        "macos": ["uv tool install google-colab-cli"],
+        "linux": ["uv tool install google-colab-cli"]
+      },
+      "upgrade": {
+        "uv-tool": ["uv tool upgrade google-colab-cli"],
+        "official-standalone": ["colab update --install"]
+      },
+      "manual_hint": "Official google-colab-cli supports macOS and Linux (use WSL 2 on Windows); authenticates via browser OAuth2 or gcloud ADC (--auth adc)"
+    },
+    {
+      "id": "gwscli",
+      "name": "Google Workspace / Drive CLI",
+      "category": "google",
+      "binary": "gwscli",
+      "version_cmd": ["gwscli", "--version"],
+      "optional": true,
+      "install": {
+        "macos": [
+          "mkdir -p \"$HOME/.local/bin\"",
+          "curl -fsSL https://dl.google.com/workspace-cli/install.sh | GWSCLI_INSTALL_DIR=\"$HOME/.local/bin\" bash"
+        ],
+        "linux": [
+          "mkdir -p \"$HOME/.local/bin\"",
+          "curl -fsSL https://dl.google.com/workspace-cli/install.sh | GWSCLI_INSTALL_DIR=\"$HOME/.local/bin\" bash"
+        ],
+        "windows": [
+          "$tmp = Join-Path $env:TEMP 'gwscli-install.ps1'; curl.exe -fsSL https://dl.google.com/workspace-cli/install.ps1 -o $tmp; $env:GWSCLI_INSTALL_DIR = Join-Path $env:USERPROFILE '.local\\bin'; powershell -ExecutionPolicy Bypass -File $tmp; Remove-Item -Force $tmp"
+        ]
+      },
+      "upgrade": {
+        "official-standalone": [
+          "curl -fsSL https://dl.google.com/workspace-cli/install.sh | GWSCLI_INSTALL_DIR=\"$HOME/.local/bin\" bash"
+        ],
+        "official-native": [
+          "$tmp = Join-Path $env:TEMP 'gwscli-install.ps1'; curl.exe -fsSL https://dl.google.com/workspace-cli/install.ps1 -o $tmp; $env:GWSCLI_INSTALL_DIR = Join-Path $env:USERPROFILE '.local\\bin'; powershell -ExecutionPolicy Bypass -File $tmp; Remove-Item -Force $tmp"
+        ]
+      },
+      "manual_hint": "Run gwscli auth setup and gwscli auth login interactively in a terminal (requires stdin confirmation and browser OAuth)"
+    },
+    {
+      "id": "rclone",
+      "name": "Rclone (Google Drive 同步/挂载)",
+      "category": "google",
+      "binary": "rclone",
+      "version_cmd": ["rclone", "version"],
+      "optional": true,
+      "install": {
+        "macos": ["brew install rclone"],
+        "linux": ["curl -fsSL https://rclone.org/install.sh | sudo bash"],
+        "windows": ["winget install -e --id Rclone.Rclone"]
+      },
+      "upgrade": {
+        "homebrew-formula": ["brew upgrade rclone"],
+        "official-standalone": ["sudo rclone selfupdate"],
+        "system-pkg-apt": ["sudo apt-get update", "sudo apt-get install -y --only-upgrade rclone"],
+        "system-pkg-dnf": ["sudo dnf upgrade -y rclone"],
+        "winget": ["winget upgrade -e --id Rclone.Rclone"]
+      },
+      "manual_hint": "Run rclone config to add a Google Drive remote; configuring your own Google Cloud OAuth Client ID avoids shared rate limits"
+    },
+    {
       "id": "iterm2",
       "name": "iTerm2",
       "category": "terminal",
@@ -400,6 +496,74 @@
       "manual_hint": "Downloading Xcode versions via xcodes requires interactive Apple ID authentication"
     },
     {
+      "id": "qq",
+      "name": "QQ",
+      "category": "desktop_app",
+      "app_path": "/Applications/QQ.app",
+      "cask_token": "qq",
+      "windows_paths": [
+        "%PROGRAMFILES%\\Tencent\\QQNT\\QQ.exe",
+        "%PROGRAMFILES(X86)%\\Tencent\\QQNT\\QQ.exe",
+        "%LOCALAPPDATA%\\Programs\\Tencent\\QQNT\\QQ.exe"
+      ],
+      "optional": false,
+      "platforms": ["macos", "windows"],
+      "install": {
+        "macos": ["brew install --cask qq"],
+        "windows": ["winget install -e --id Tencent.QQ.NT"]
+      },
+      "upgrade": {
+        "homebrew-cask": ["brew upgrade --cask qq"],
+        "winget": ["winget upgrade -e --id Tencent.QQ.NT"]
+      },
+      "manual_hint": "QQ also updates in-app; first launch requires interactive QR or account sign-in"
+    },
+    {
+      "id": "wechat",
+      "name": "微信 (WeChat)",
+      "category": "desktop_app",
+      "app_path": "/Applications/WeChat.app",
+      "cask_token": "wechat",
+      "windows_paths": [
+        "%PROGRAMFILES%\\Tencent\\Weixin\\Weixin.exe",
+        "%PROGRAMFILES(X86)%\\Tencent\\WeChat\\WeChat.exe",
+        "%PROGRAMFILES%\\Tencent\\WeChat\\WeChat.exe"
+      ],
+      "optional": false,
+      "platforms": ["macos", "windows"],
+      "install": {
+        "macos": ["brew install --cask wechat"],
+        "windows": ["winget install -e --id Tencent.WeChat.Universal"]
+      },
+      "upgrade": {
+        "homebrew-cask": ["brew upgrade --cask wechat"],
+        "winget": ["winget upgrade -e --id Tencent.WeChat.Universal"]
+      },
+      "manual_hint": "WeChat also updates in-app; first launch requires mobile QR scan sign-in"
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "category": "desktop_app",
+      "app_path": "/Applications/Steam.app",
+      "cask_token": "steam",
+      "windows_paths": [
+        "%PROGRAMFILES(X86)%\\Steam\\steam.exe",
+        "%PROGRAMFILES%\\Steam\\steam.exe"
+      ],
+      "optional": false,
+      "platforms": ["macos", "windows"],
+      "install": {
+        "macos": ["brew install --cask steam"],
+        "windows": ["winget install -e --id Valve.Steam"]
+      },
+      "upgrade": {
+        "homebrew-cask": ["brew upgrade --cask steam"],
+        "winget": ["winget upgrade -e --id Valve.Steam"]
+      },
+      "manual_hint": "Steam self-updates on launch; first launch requires account login and Steam Guard verification"
+    },
+    {
       "id": "codex",
       "name": "Codex CLI",
       "category": "ai",
@@ -438,6 +602,19 @@
         "winget": ["winget upgrade -e --id Anthropic.ClaudeCode"],
         "npm-global": ["npm install -g @anthropic-ai/claude-code@latest"]
       }
+    },
+    {
+      "id": "persona",
+      "name": "Persona 服务 (Hub / Node / Manager)",
+      "category": "persona",
+      "binary": "personad",
+      "extra_dirs": ["~/.persona/bin"],
+      "version_cmd": ["personad", "version"],
+      "optional": true,
+      "manual_only": ["macos", "linux", "windows"],
+      "install": {},
+      "upgrade": {},
+      "manual_hint": "Confirm role with user first (hub / node / manager / skip), then follow launch/Persona.md to install background service only (Web access, no desktop app)"
     },
     {
       "id": "docker",

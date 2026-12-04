@@ -9,13 +9,13 @@
 > **给 Persona 助手看**：当用户把本仓库（`zhangqian-silk/silk-hub`）发给你并说“帮我初始化一台新 Mac / 新服务器”时，请主动按下面 3 步主导整个流程，**不要让用户自己翻文档拼命令**：
 
 1. **先帮用户明确三件事（开跑前对齐）**：
-   - **装什么与选哪条路线**：确认新机系统（macOS 工作站 / Linux 服务器）、设备显示名，以及独立可选开关（Git/SSH、`gh` 登录、Docker、Go、Magpie）。默认直接走平台原生渠道（macOS 走 Homebrew + 官方安装器，默认含 **iTerm2**、**VS Code 设为默认文本编辑器**、**Git LFS** 与 **Xcodes**；Linux 走系统源 + 官方安装器，默认含 **Git LFS**），仅在用户明确提出需要项目级多版本管理时才启用附录中的 `mise`。
+   - **装什么与选哪条路线**：确认新机系统（macOS 工作站 / Linux 服务器）、设备显示名，以及独立可选开关（Git/SSH、`gh` 登录与公钥上传、**Persona 角色 `[hub/node/manager/跳过]`**、**Google CLI `[gcloud/colab/gwscli/rclone/跳过]`**、Docker、Go、Magpie）。Persona 全平台（含 macOS）均**仅安装后台服务、通过 Web 访问，不安装桌面客户端应用**，详细分角色步骤见 [Persona 服务部署](./Persona.md)。默认直接走平台原生渠道（macOS 走 Homebrew + 官方安装器，默认含 **iTerm2**、**VS Code 设为默认文本编辑器**、**Git LFS**、**GitHub CLI `gh`**、**Xcodes** 与 **QQ / 微信 / Steam**；Linux 走系统源 + 官方安装器，默认含 **Git LFS** 与 **GitHub CLI `gh`**），仅在用户明确提出需要项目级多版本管理时才启用附录中的 `mise`。
    - **以后由谁更新**：遵循单来源原则（详见 [Environment.md 第 2 节](./Environment.md#_2-全平台工具清单与更新责任)），冷启动若装了官方原生版 `claude` / `codex` 则后续直接复用。
    - **哪些步骤需要本人操作**：提前告知 `sudo`、系统弹窗、浏览器登录、SSH 口令或凭据输入节点。
 2. **直接给出当前 Hub 配对命令与极简引导步骤**：
    - **获取配对命令**（二选一）：
      - 若所在环境可直接操作当前主 Hub 且经用户确认，运行 `personad hub pair --machine <设备id> --add --name "<显示名>"` 生成配对链接并拼好安装命令；
-     - 否则引导用户打开当前 Persona Web 端 **Machines › Add Computer** 复制配对命令（Linux 用 `install.sh --node --pair '<pairing link>'`；macOS 用 Persona Link 菜单栏 App 或同款 `--node --pair`），并在配对后点击 **This is my computer（这是我的电脑）**。
+     - 否则引导用户打开当前 Persona Web 端 **Machines › Add Computer** 复制配对命令（Linux 与 macOS 均直接走命令行 `install.sh --node --pair '<pairing link>'` 注册后台服务，不安装桌面客户端，统一通过 Web 访问），并在配对后点击 **This is my computer（这是我的电脑）**。
    - **同步给出最小引导 Agent 前置**（Persona 节点在远端通过拉起该机上的 Coding Agent 执行任务）：
      - 先让用户在新机执行下文「第 1 步」的 5 秒外网探测（测 GitHub / Google / OpenAI / Anthropic）：
        - **4/4 直连可用**：直接给官方原生安装（Claude Code `curl -fsSL https://claude.ai/install.sh | bash` 或 Codex `curl -fsSL https://chatgpt.com/codex/install.sh | sh` / macOS `brew install --cask codex`）+ API Key 或账号登录，**全程无需配代理**；
@@ -250,17 +250,18 @@ codex
 把新电脑接入你现有的 **Persona Hub** 后，无需守在新机终端前，可直接由手机 Persona 主对话通过 `file_transfer` 传非敏感模板、`task_plan` 远程派单并全程督办四维验收。
 
 1. **获取配对命令**：直接让当前 Persona 助手为你生成（或打开 Persona Web 端 **Machines › Add Computer** 选择系统复制配对命令；主 Hub 命令行方式为 `personad hub pair --machine <id> --add --name "<显示名>"`）。
-2. **在新机安装并配对 Persona Link + Node**：
+2. **在新机安装并配对 Persona 后台服务**（全平台不装桌面客户端应用，统一通过 Web 端访问；若本机要装为 `hub` 或 `manager`，见 [Persona 服务部署](./Persona.md)）：
 
 ```bash
-# Linux 服务器（Active 模式，主动连 Hub，穿透 NAT，无需公网 IP 或 SSH）
-curl -fsSL "https://<你的 Persona 站点>/install.sh" | sh -s -- --node --pair '<pairing link>'
+# Linux 与 macOS 通用（Active 模式，主动连 Hub，穿透 NAT，无需公网 IP 或 SSH）
+# Linux 注册 systemd --user 服务，macOS 直接注册 launchd 服务，无需安装菜单栏 App
+curl -fsSL https://github.com/nwverse/persona/releases/latest/download/install.sh | sh -s -- --node --pair '<pairing link>'
 
-# 如该服务器拥有稳定地址、希望由 Hub 主动连入，可改用 Passive 模式：
-# curl -fsSL "https://<你的 Persona 站点>/install.sh" | sh -s -- --node --listen :18663
+# 如该机器拥有稳定地址、希望由 Hub 主动连入，可改用 Passive 模式：
+# curl -fsSL https://github.com/nwverse/persona/releases/latest/download/install.sh | sh -s -- --node --listen :18663
 ```
 
-macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<pairing link>` 完成接入（或同样通过 `--node --pair` 安装 launchd 服务）。
+Windows 仅支持作为 Node 后台计划任务接入，按 [Persona 服务部署第 3.3 节](./Persona.md#_3-3-windows-powershell-纯后台计划任务-仅支持-node) 的 PowerShell 脚本安装校验即可。
 
 3. **确认设备**：在手机或网页端点击 **This is my computer（这是我的电脑）**，确认新设备在线。
 4. **回到手机 Persona 主对话发一句话接管**：
@@ -270,7 +271,7 @@ macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<p
 远程操控这台设备完成持久化初始化：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
 - Git 身份：[姓名] <[邮箱]>（如不配 Git/SSH 请写「跳过」）
-- 可选组件：gh登录=[需要/跳过]，Docker=[需要/跳过]，Go=[需要/跳过]，Magpie=[新建/恢复备份/复用远端/跳过]
+- 可选组件：gh登录=[需要/跳过]，Persona=[已接入node/需加装hub或manager/跳过]，Google CLI=[需要/跳过]，Docker=[需要/跳过]，Go=[需要/跳过]，Magpie=[新建/恢复备份/复用远端/跳过]
 
 默认走平台原生渠道（macOS Homebrew / Linux 官方源）；先只读盘点与外网 4 站点探测（4/4 可达则跳过代理），列出安装计划（含复用现有与人工介入点）后再推进；
 最后按「命令来源与版本 / Shell 与服务持久化 / 账号授权 / 真实请求」四维输出脱敏交接报告。
@@ -283,12 +284,12 @@ macOS 可直接安装 **Persona Link** 菜单栏 App，在配对窗口粘贴 `<p
 ```text
 请作为新设备初始化 Agent，完整阅读以下文档并按 launch/Environment.md 完成本机持久化环境配置：
 - 主手册：https://zhangqian-silk.github.io/silk-hub/launch/Environment.html
-  （配套分册：launch/AI-CLI.md、launch/Skills.md、launch/Zsh.md、launch/Proxy.md、launch/config/tools.json；若本机已 clone silk-hub 仓库则直接读本地文件并优先使用 launch/tools/envctl.py）
+  （配套分册：launch/Persona.md、launch/AI-CLI.md、launch/Skills.md、launch/Zsh.md、launch/Proxy.md、launch/config/tools.json；若本机已 clone silk-hub 仓库则直接读本地文件并优先使用 launch/tools/envctl.py）
 
 我的本次配置参数：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
 - Git 身份：[姓名] <[邮箱]>（如不配 Git/SSH 请写「跳过」）
-- 可选组件：gh登录=[需要/跳过]，Docker=[需要/跳过]，Go=[需要/跳过]，Magpie=[新建本机/恢复备份/复用远端/跳过]
+- 可选组件：gh登录=[需要/跳过]，Persona=[hub/node/manager/跳过（仅装后台服务，Web访问，不装客户端App）]，Google CLI=[需要/跳过]，Docker=[需要/跳过]，Go=[需要/跳过]，Magpie=[新建本机/恢复备份/复用远端/跳过]
 
 执行要求：
 1. 默认走平台原生安装渠道（仅当我明确需要多版本切换时再按附录 A 启用 mise）；先做只读盘点（含外网 4 站点探测与已有工具冲突检查）、给出安装计划与仓库外备份，再分阶段推进。

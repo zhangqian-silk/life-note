@@ -51,10 +51,13 @@ CATEGORY_LABELS = {
     "base": "底座工具",
     "runtime": "运行时",
     "cli": "通用 CLI",
+    "google": "Google 生态 CLI",
     "terminal": "桌面终端",
     "editor": "桌面编辑器",
     "apple": "Apple / Xcode",
+    "desktop_app": "桌面常用应用",
     "ai": "AI CLI",
+    "persona": "Persona 服务",
     "container": "容器",
     "gateway": "模型网关",
     "proxy": "代理",
@@ -261,6 +264,12 @@ def classify_channel(
         return "app-bundle"
     if "/opt/homebrew/" in combined_posix or "/usr/local/Cellar/" in rb_posix or "/usr/local/opt/" in combined_posix:
         return "homebrew-formula"
+    if has_sub(".local/share/uv/tools", rb_posix):
+        return "uv-tool"
+    if has_sub(".local/google-cloud-sdk"):
+        return "official-standalone"
+    if has_sub(".persona/bin"):
+        return "official-native"
     if has_sub(".local/share/claude/versions", rb_posix):
         return "official-native"
     if has_sub(".codex/packages/standalone", rb_posix):
@@ -275,7 +284,7 @@ def classify_channel(
         if tool_id in ("claude", "codex", "magpie"):
             return "official-native"
         return "official-standalone"
-    if ep_posix.startswith(("/usr/bin/", "/bin/", "/usr/sbin/")):
+    if ep_posix.startswith(("/usr/bin/", "/bin/", "/usr/sbin/")) or rb_posix.startswith(("/usr/bin/", "/bin/", "/usr/sbin/")):
         if host_pkg_mgr == "apt":
             return "system-pkg-apt"
         if host_pkg_mgr == "dnf":
@@ -392,6 +401,34 @@ def inspect_app_bundle(
     return True, version_raw, channel
 
 
+def inspect_windows_paths(
+    patterns: list[str],
+    host_pkg_mgr: str,
+    env: dict[str, str] | None = None,
+) -> tuple[bool, str | None, str]:
+    env_map = env if env is not None else dict(os.environ)
+
+    def expand_win_env(raw: str) -> str:
+        def repl(match: re.Match[str]) -> str:
+            key = match.group(1)
+            for k, v in env_map.items():
+                if k.lower() == key.lower():
+                    return v
+            return match.group(0)
+
+        return re.sub(r"%([^%]+)%", repl, raw)
+
+    for raw in patterns:
+        expanded = expand_win_env(raw)
+        if "%" in expanded:
+            continue
+        candidate = Path(expanded.replace("\\", os.sep))
+        if candidate.is_file():
+            channel = "winget" if host_pkg_mgr == "winget" else "windows-installer"
+            return True, str(candidate), channel
+    return False, None, "missing"
+
+
 def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[str, Any]]:
     home = str(Path.home())
     real_home = os.path.realpath(home)
@@ -403,15 +440,27 @@ def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[s
         if platforms and host["os"] not in platforms:
             continue
 
-        if tool.get("app_path") and not tool.get("binary"):
-            app_path = tool["app_path"]
-            installed, version_raw, channel = inspect_app_bundle(app_path, tool.get("cask_token"))
-            all_paths = [app_path] if installed else []
-            entrypoint = app_path if installed else None
-            real_binary = os.path.realpath(app_path) if installed else None
+        if not tool.get("binary") and (tool.get("app_path") or tool.get("windows_paths")):
+            if host["os"] == "windows" and tool.get("windows_paths"):
+                installed, matched_path, channel = inspect_windows_paths(tool["windows_paths"], host["pkg_manager"])
+                version_raw = None
+                all_paths = [matched_path] if installed and matched_path else []
+                entrypoint = matched_path if installed else None
+                real_binary = matched_path if installed else None
+            elif tool.get("app_path"):
+                app_path = tool["app_path"]
+                installed, version_raw, channel = inspect_app_bundle(app_path, tool.get("cask_token"))
+                all_paths = [app_path] if installed else []
+                entrypoint = app_path if installed else None
+                real_binary = os.path.realpath(app_path) if installed else None
+            else:
+                installed, version_raw, channel = False, None, "missing"
+                all_paths, entrypoint, real_binary = [], None, None
         else:
             binary_name = (tool.get("binary_by_os") or {}).get(host["os"], tool["binary"])
-            all_paths = find_all_executables(binary_name, path_entries, os_key=host["os"])
+            extra_dirs = tool.get("extra_dirs") or []
+            tool_paths = search_path_entries(extra_dirs) if extra_dirs else path_entries
+            all_paths = find_all_executables(binary_name, tool_paths, os_key=host["os"])
             installed = len(all_paths) > 0
             entrypoint = all_paths[0] if installed else None
             real_binary = os.path.realpath(entrypoint) if entrypoint else None
@@ -518,7 +567,7 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
     # 3. Non-interactive zsh PATH check
     noninteractive_found: dict[str, bool] = {}
     if shutil.which("zsh"):
-        probe_tools = ["node", "python3", "uv", "fzf", "zoxide", "codex", "claude"]
+        probe_tools = ["node", "python3", "uv", "fzf", "zoxide", "gh", "codex", "claude"]
         script = " ; ".join(f'command -v {t} >/dev/null 2>&1 && echo "{t}=1" || echo "{t}=0"' for t in probe_tools)
         try:
             proc = subprocess.run(["zsh", "-c", script], capture_output=True, text=True, timeout=5, check=False)
@@ -531,12 +580,26 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
     checks["noninteractive_zsh_path"] = noninteractive_found
 
     # 4. Persistence checks
+    persona_home = home / ".persona"
+    persona_roles: list[str] = []
+    if (persona_home / "hub.json").is_file():
+        persona_roles.append("hub")
+    if (persona_home / "link.json").is_file():
+        persona_roles.append("node")
+    managers_dir = persona_home / "managers"
+    if managers_dir.is_dir() and any(
+        (child / "manager.json").is_file() for child in managers_dir.iterdir() if child.is_dir()
+    ):
+        persona_roles.append("manager")
+
     persistence: dict[str, Any] = {
         "git_identity_set": False,
         "git_lfs_initialized": False,
         "git_core_editor": "",
         "shell_editor": os.environ.get("EDITOR", ""),
         "ssh_ed25519_exists": (home / ".ssh" / "id_ed25519").exists(),
+        "gh_authenticated": False,
+        "persona_roles": persona_roles,
         "tmux_conf_exists": (home / ".tmux.conf").is_file(),
         "proxy_env_exists": (home / ".config" / "silk-hub" / "proxy.env").is_file(),
     }
@@ -549,6 +612,21 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
             persistence["git_identity_set"] = bool(u_name and u_email)
             persistence["git_lfs_initialized"] = bool(lfs_proc)
             persistence["git_core_editor"] = core_editor
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    if shutil.which("gh"):
+        try:
+            gh_env = dict(os.environ)
+            gh_env["GH_PROMPT_DISABLED"] = "1"
+            gh_proc = subprocess.run(
+                ["gh", "auth", "status"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+                env=gh_env,
+            )
+            persistence["gh_authenticated"] = gh_proc.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
             pass
 
@@ -679,12 +757,15 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
         )
     pers = env["persistence"]
     editor_desc = pers.get("git_core_editor") or pers.get("shell_editor") or "未设"
+    persona_desc = ",".join(pers.get("persona_roles") or []) or "未配置"
     if host["os"] == "linux":
         print(
             f"- 持久化: Linger={pers.get('linux_linger', 'unknown')} / "
             f"Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
             f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
             f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
+            f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'} / "
+            f"Persona角色={persona_desc} / "
             f"tmux.conf={'有' if pers['tmux_conf_exists'] else '无'}"
         )
     elif host["os"] == "windows":
@@ -692,7 +773,9 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
             f"- 持久化: Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
             f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
             f"默认编辑器={editor_desc} / "
-            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'}"
+            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
+            f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'} / "
+            f"Persona角色={persona_desc}"
         )
     else:
         iterm_extra = (
@@ -704,7 +787,9 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
             f"Git身份={'已设' if pers['git_identity_set'] else '未设'} / "
             f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
             f"默认编辑器={editor_desc}{iterm_extra} / "
-            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'}"
+            f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
+            f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'} / "
+            f"Persona角色={persona_desc}"
         )
     if "network_probe" in env:
         np = env["network_probe"]
@@ -756,7 +841,8 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
         )
     meta_items.extend(
         [
-            ("Git / LFS / SSH", f"Git {'✓' if pers['git_identity_set'] else '✗'} · LFS钩子 {'✓' if pers.get('git_lfs_initialized') else '✗'} · ed25519 {'✓' if pers['ssh_ed25519_exists'] else '✗'}"),
+            ("Git / LFS / SSH / gh", f"Git {'✓' if pers['git_identity_set'] else '✗'} · LFS钩子 {'✓' if pers.get('git_lfs_initialized') else '✗'} · ed25519 {'✓' if pers['ssh_ed25519_exists'] else '✗'} · gh {'✓' if pers.get('gh_authenticated') else '✗'}"),
+            ("Persona 服务角色", ",".join(pers.get("persona_roles") or []) or "未配置"),
             ("默认文本编辑器", pers.get("git_core_editor") or pers.get("shell_editor") or "未设置"),
         ]
     )

@@ -31,6 +31,7 @@ const navigationTargets = [
   'travel/长江.md',
   'launch/Bootstrap.md',
   'launch/Environment.md',
+  'launch/Persona.md',
   'launch/AI-CLI.md',
   'launch/Skills.md',
   'launch/Proxy.md',

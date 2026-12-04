@@ -25,7 +25,7 @@ class EnvctlTests(unittest.TestCase):
         self.assertEqual(data["schema_version"], 2)
         ids = [t["id"] for t in data["tools"]]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate tool IDs in tools.json")
-        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "codex", "claude", "iterm2", "code", "duti", "xcodes"):
+        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "gh", "gcloud", "colab", "gwscli", "rclone", "codex", "claude", "persona", "iterm2", "code", "duti", "xcodes", "qq", "wechat", "steam"):
             self.assertIn(required, ids)
         for tool in data["tools"]:
             for steps in (tool.get("install") or {}).values():
@@ -100,6 +100,30 @@ class EnvctlTests(unittest.TestCase):
         self.assertEqual(
             envctl.classify_channel("git", "/usr/bin/git", "/usr/bin/git", "apt", home),
             "system-pkg-apt",
+        )
+        self.assertEqual(
+            envctl.classify_channel("gh", "/usr/local/bin/gh", "/usr/bin/gh", "apt", home),
+            "system-pkg-apt",
+        )
+        self.assertEqual(
+            envctl.classify_channel(
+                "colab",
+                f"{home}/.local/bin/colab",
+                f"{home}/.local/share/uv/tools/google-colab-cli/bin/colab",
+                "apt",
+                home,
+            ),
+            "uv-tool",
+        )
+        self.assertEqual(
+            envctl.classify_channel(
+                "gcloud",
+                f"{home}/.local/bin/gcloud",
+                f"{home}/.local/google-cloud-sdk/bin/gcloud",
+                "apt",
+                home,
+            ),
+            "official-standalone",
         )
 
     def test_semver_comparison(self):
@@ -176,6 +200,38 @@ class EnvctlTests(unittest.TestCase):
         self.assertGreaterEqual(len(mac_steps), 4)
         self.assertIn("launch/config/iterm2-profile.json", mac_steps[2])
         self.assertNotIn("{repo_root}", mac_steps[2])
+
+        # Google ecosystem CLIs (gcloud / colab / gwscli / rclone)
+        self.assertEqual(envctl.pick_install_steps(by_id["gcloud"], {"os": "macos", "pkg_manager": "brew"}), (["brew install --cask gcloud-cli"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["gcloud"], {"os": "windows", "pkg_manager": "winget"}), (["winget install -e --id Google.CloudSDK"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["colab"], {"os": "linux", "pkg_manager": "apt"}), (["uv tool install google-colab-cli"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["rclone"], {"os": "macos", "pkg_manager": "brew"}), (["brew install rclone"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["rclone"], {"os": "windows", "pkg_manager": "winget"}), (["winget install -e --id Rclone.Rclone"], False))
+
+        # Desktop apps (QQ / WeChat / Steam) map cleanly to macOS Cask and Windows winget
+        self.assertEqual(envctl.pick_install_steps(by_id["qq"], {"os": "macos", "pkg_manager": "brew"}), (["brew install --cask qq"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["qq"], {"os": "windows", "pkg_manager": "winget"}), (["winget install -e --id Tencent.QQ.NT"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["wechat"], {"os": "windows", "pkg_manager": "winget"}), (["winget install -e --id Tencent.WeChat.Universal"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["steam"], {"os": "windows", "pkg_manager": "winget"}), (["winget install -e --id Valve.Steam"], False))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            steam_exe = root / "Steam" / "steam.exe"
+            steam_exe.parent.mkdir(parents=True)
+            steam_exe.write_bytes(b"MZ")
+            ok, matched, chan = envctl.inspect_windows_paths(
+                ["%PROGRAMFILES(X86)%\\Steam\\steam.exe"],
+                "winget",
+                env={"PROGRAMFILES(X86)": str(root)},
+            )
+            self.assertTrue(ok)
+            self.assertEqual(matched, str(steam_exe))
+            self.assertEqual(chan, "winget")
+
+        # Persona service is role-confirmed manual_only on all platforms
+        for os_key, pkg in (("macos", "brew"), ("linux", "apt"), ("windows", "winget")):
+            p_steps, p_manual = envctl.pick_install_steps(by_id["persona"], {"os": os_key, "pkg_manager": pkg})
+            self.assertTrue(p_manual)
+            self.assertEqual(p_steps, [])
 
         # Linux Docker Engine is explicitly manual_only instead of echoing a placeholder
         lin_steps, lin_manual = envctl.pick_install_steps(by_id["docker"], {"os": "linux", "pkg_manager": "apt"})
@@ -277,6 +333,47 @@ class EnvctlTests(unittest.TestCase):
             # Legacy extra skill and hidden .system must never be deleted automatically
             self.assertTrue((legacy / "SKILL.md").is_file())
             self.assertTrue((hidden / "meta.txt").is_file())
+
+    def test_gh_auth_observation_in_environment(self):
+        host = {"os": "linux", "pkg_manager": "apt"}
+
+        def fake_which(cmd):
+            return "/usr/bin/gh" if cmd == "gh" else None
+
+        ok_proc = mock.Mock(returncode=0, stdout="Logged in to github.com\n", stderr="")
+        with mock.patch.object(envctl.shutil, "which", side_effect=fake_which), mock.patch.object(
+            envctl.subprocess, "run", return_value=ok_proc
+        ) as run_mock:
+            env = envctl.inspect_environment(host, check_net=False)
+            self.assertTrue(env["persistence"]["gh_authenticated"])
+            run_mock.assert_called_once()
+            self.assertEqual(run_mock.call_args[0][0], ["gh", "auth", "status"])
+            self.assertEqual(run_mock.call_args[1]["env"].get("GH_PROMPT_DISABLED"), "1")
+
+        fail_proc = mock.Mock(returncode=1, stdout="", stderr="not logged in")
+        with mock.patch.object(envctl.shutil, "which", side_effect=fake_which), mock.patch.object(
+            envctl.subprocess, "run", return_value=fail_proc
+        ):
+            env = envctl.inspect_environment(host, check_net=False)
+            self.assertFalse(env["persistence"]["gh_authenticated"])
+
+        with mock.patch.object(envctl.shutil, "which", return_value=None):
+            env = envctl.inspect_environment(host, check_net=False)
+            self.assertFalse(env["persistence"]["gh_authenticated"])
+
+    def test_persona_roles_detection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = pathlib.Path(tmp)
+            (fake_home / ".persona" / "managers" / "assistant").mkdir(parents=True)
+            (fake_home / ".persona" / "hub.json").write_text("{}\n", encoding="utf-8")
+            (fake_home / ".persona" / "link.json").write_text("{}\n", encoding="utf-8")
+            (fake_home / ".persona" / "managers" / "assistant" / "manager.json").write_text("{}\n", encoding="utf-8")
+
+            with mock.patch.object(envctl.Path, "home", return_value=fake_home), mock.patch.object(
+                envctl.shutil, "which", return_value=None
+            ):
+                env = envctl.inspect_environment({"os": "linux", "pkg_manager": "apt"}, check_net=False)
+                self.assertEqual(env["persistence"]["persona_roles"], ["hub", "node", "manager"])
 
     def test_upgrade_blocks_on_conflict(self):
         fake_snap = {

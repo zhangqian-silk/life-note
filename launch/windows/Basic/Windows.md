@@ -1,6 +1,6 @@
 # Windows 基础环境配置
 
-记录 Windows 客户端的必备基础工具（Visual Studio Code 默认文本编辑器、Git 与 Git LFS）以及常见开发工具（JDK、Make、Neo4j）的安装方法与环境变量配置图解。
+记录 Windows 客户端的必备基础工具（Visual Studio Code 默认文本编辑器、Git、Git LFS、GitHub CLI `gh`、QQ / 微信 / Steam）以及常见开发工具（JDK、Make、Neo4j）的安装方法与环境变量配置图解。如需将本机接入 Persona（仅作为 Node 后台计划任务，不装桌面客户端），另见 [Persona 服务部署](../../Persona.md)。
 
 > **快捷提示**：Windows 10/11 已内置 `winget`，若无需自定义安装目录，可直接通过 `winget` 一键安装并自动配置 `PATH`；需要指定版本或手工排查环境变量时，按下方图文步骤操作即可。
 
@@ -56,15 +56,16 @@ git config --global --get core.editor
 
 ---
 
-## 2. Git 与 Git LFS
+## 2. Git、Git LFS 与 GitHub CLI（`gh`）
 
-Windows 客户端链路同样需要安装并初始化 **Git LFS**，避免拉取含大文件（模型权重、二进制素材等）的仓库时只检出指针文本。
+Windows 客户端链路同样需要安装并初始化 **Git LFS** 与 **GitHub CLI（`gh`）**，避免拉取大文件仓库时只检出指针文本，并统一通过 `gh` 管理 Issue / PR 与 Git 凭据。
 
 ### 2.1 官方渠道安装与初始化
 
 ```powershell
-# 安装 Git for Windows（内置 Git LFS）
+# 安装 Git for Windows（内置 Git LFS）与 GitHub CLI（gh）
 winget install -e --id Git.Git
+winget install -e --id GitHub.cli
 
 # 如本机已有 Git 但缺少或需单独升级 Git LFS，可补装独立包：
 # winget install -e --id GitHub.GitLFS
@@ -73,32 +74,67 @@ winget install -e --id Git.Git
 git lfs install
 ```
 
-### 2.2 验收
+### 2.2 GitHub CLI（`gh`）授权与 Git 凭据关联（可选，需人工交互）
+
+```powershell
+# 启动浏览器 OAuth 登录（桌面端默认走 HTTPS；如已配置本机 SSH 密钥可将 -p https 改为 -p ssh）
+gh auth status
+if ($LASTEXITCODE -ne 0) {
+  gh auth login -h github.com -p https --web
+}
+
+# 将 gh 注册为 Git 凭据助手，推拉私有仓库免反复输入凭据
+gh auth setup-git
+```
+
+### 2.3 验收
 
 ```powershell
 git --version
 git lfs version
 git config --global --get filter.lfs.process
+gh --version
+gh auth status
 ```
 
-确认最后一行输出 `git-lfs filter-process` 即代表全局 LFS 钩子已生效。
+确认 `filter.lfs.process` 输出 `git-lfs filter-process` 且 `gh --version` 正常返回（已完成登录时 `gh auth status` 与 `gh api user -q .login` 均应通过）。
 
 ---
 
-## 3. JDK
+## 3. 桌面常用应用（QQ、微信、Steam）
 
-### 3.1 版本与概念速记
+Windows 客户端统一通过 `winget` 安装最新版官方包（`envctl.py install` 会自动调度以下三条命令；日常均支持应用内自更新或 `winget upgrade`）：
+
+```powershell
+# QQ（NT 架构官方最新版）
+winget install -e --id Tencent.QQ.NT
+
+# 微信（4.x 跨平台官方最新版）
+winget install -e --id Tencent.WeChat.Universal
+
+# Steam（启动后自动更新）
+winget install -e --id Valve.Steam
+```
+
+- **人工断点**：三款应用安装后首次启动需人工扫码登录（Steam 另需 Steam Guard 校验）。
+- **Google 生态 CLI（可选）**：如需使用 GCP（`gcloud`）或 Google 云盘（`gwscli` / `rclone`），直接执行 `python launch/tools/envctl.py install --only gcloud,gwscli,rclone` 按官方渠道安装（官方 `google-colab-cli` 暂不支持原生 Windows，可在 WSL 2 中使用，详见 [Environment.md 第 4.7 节](../../Environment.md#_4-7-google-生态-cli-gcp-colab-google-云盘-可选)）。
+
+---
+
+## 4. JDK
+
+### 4.1 版本与概念速记
 
 - **开发直接装 JDK**：JDK（Java Development Kit）已内置运行环境（JRE）与虚拟机（JVM）；JDK 11 及以上版本不再单独分发 JRE。
 - **版本选择**：一般开发优先选择长期支持版（LTS，如 JDK 17 / JDK 21），也可使用开源发行版 Eclipse Temurin。
 
-### 3.2 快捷安装（winget，可选）
+### 4.2 快捷安装（winget，可选）
 
 ```powershell
 winget install --id EclipseAdoptium.Temurin.21.JDK -e
 ```
 
-### 3.3 手动安装与环境变量配置
+### 4.3 手动安装与环境变量配置
 
 1. 前往 [Oracle Java Archive](https://www.oracle.com/cn/java/technologies/downloads/archive/) 下载对应版本安装器：
 
@@ -125,15 +161,15 @@ winget install --id EclipseAdoptium.Temurin.21.JDK -e
 
 ---
 
-## 4. Make
+## 5. Make
 
-### 4.1 快捷安装（winget，可选）
+### 5.1 快捷安装（winget，可选）
 
 ```powershell
 winget install --id GnuWin32.Make -e
 ```
 
-### 4.2 手动安装与环境变量配置
+### 5.2 手动安装与环境变量配置
 
 1. 前往 [GnuWin32 Make 官网](https://gnuwin32.sourceforge.net/packages/make.htm) 下载安装器：
 
@@ -153,7 +189,7 @@ winget install --id GnuWin32.Make -e
 
 ---
 
-## 5. Neo4j
+## 6. Neo4j
 
 1. 先按上文完成 JDK 安装，并确认与 Neo4j 所需 Java 版本匹配，参见 [Neo4j Java 版本要求](https://neo4j.com/docs/operations-manual/5/installation/requirements/#deployment-requirements-java)：
 

@@ -42,6 +42,11 @@ brew "xcodes"
 brew "aria2"
 cask "xcodes-app"
 
+# Everyday desktop apps (macOS workstation defaults; all support in-app auto-updates)
+cask "qq"
+cask "wechat"
+cask "steam"
+
 # Terminal font for Powerlevel10k
 cask "font-meslo-lg-nerd-font"
 
@@ -51,6 +56,8 @@ cask "codex"
 # Optional components (uncomment as needed; choose only ONE source per tool)
 # brew "go"
 # brew "mise"                  # optional multi-version manager
+# cask "gcloud-cli"            # optional Google Cloud CLI (GCP)
+# brew "rclone"                # optional Google Drive sync / mount CLI
 # cask "claude-code"           # alternative to official native installer (no auto-update)
 # cask "docker-desktop"        # optional Docker Desktop
 # cask "clash-verge-rev"       # optional desktop proxy (skip when 4/4 direct network works)
