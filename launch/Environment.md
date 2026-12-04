@@ -54,6 +54,7 @@
 |**桌面编辑器**|Visual Studio Code（默认文本编辑器）|`visual-studio-code` + `duti` + `core.editor`|无界面服务器跳过|`Microsoft.VisualStudioCode` + 系统默认应用|客户端必装|应用内自更新 / `brew` / `winget`|`code --version` + `core.editor` + `duti -x txt`|
 |**Apple / Xcode**|Xcodes（开源 Xcode 版本管理器）|`brew install xcodes aria2` + `cask xcodes-app`|不适用|不适用|macOS 必装|Homebrew + Xcodes.app 自更新|`xcodes version && xcodes installed`|
 |**AI CLI**|Codex CLI & Claude Code|Codex 走 Cask / Claude 走官方原生|双原生独立安装器|Codex `npm -g` / Claude `install.ps1`|必装（单来源）|详见 [AI-CLI.md 第 1 节](./AI-CLI.md#_1-三层归属模型-命令入口、实际二进制与版本管理者)|唯一入口 + 真实对话冒烟|
+|**Persona 服务**|Persona（`hub` / `node` / `manager`，仅装服务）|官方 `install.sh`（`launchd` 服务，不装客户端 App）|官方 `install.sh`（`systemd` 服务）|GitHub Release PowerShell（仅作 `node` 计划任务）|**按角色确认**|官方 Release / Hub 推送|[Persona.md 第 5 节](./Persona.md#_5-验收、日常升级与凭据安全)|
 |**容器 / 网关 / 代理**|Docker / Magpie / Clash·Mihomo|Docker Desktop / Magpie 原生 / Clash Verge|Docker Engine（手动）/ Magpie `--tui` / Mihomo|Docker Desktop|**可选**|各自官方渠道|按启用项在专项手册验收|
 
 ---
@@ -126,7 +127,7 @@ python3 launch/tools/envctl.py install --only magpie
 
 ### 3.4 自动化编排扩展契约（供 Agent / 封装脚本遵守）
 
-- **独立可选开关**：`Git/SSH`、`gh` 登录、`Docker`、`Go`、`Magpie`、代理（按 `4/4` 探针自动判定）、`mise`（默认关闭）彼此解耦。
+- **独立可选开关**：`Git/SSH`、`gh` 登录、**Persona 角色（`hub` / `node` / `manager` / 跳过）**、`Docker`、`Go`、`Magpie`、代理（按 `4/4` 探针自动判定）、`mise`（默认关闭）彼此解耦。
 - **幂等与断点续跑**：所有自动写入的 Shell / SSH 片段使用 `# >>> silk-hub ... >>>` 成对边界标记；封装全自动脚本时在 `~/.config/silk-hub/state.json`（权限 `600`，严禁存凭据）记录步骤状态，遇人工交互节点暂停并支持续跑。
 
 ---
@@ -293,6 +294,11 @@ sudo systemctl enable --now docker
 - **Linux 持久化底座**：开启 `sudo loginctl enable-linger "$USER"`（防止退出 SSH 回收 `systemd --user` 服务），并按需生成基础 `~/.tmux.conf`（`mouse on`、`history-limit 50000`、`escape-time 10`）。
 - **macOS 持久化底座**：确认 `~/.zprofile` 含 `brew shellenv`、SSH 私钥托管进 Keychain；执行长任务或充当远端节点时配合 `caffeinate -dimsu`。
 
+### 4.6 Persona 服务部署（按角色确认，仅装服务）
+
+- 开装前先与用户确认本机角色：**`hub` / `node` / `manager` / 跳过**；**全平台（含 macOS）均只安装后台常驻服务，不安装桌面客户端应用**，日常统一通过 Web 端访问。
+- Linux / macOS 统一通过官方 `install.sh`（或 `personad manager join --install`）安装，Windows 仅支持作为 `node` 计划任务接入；各角色前置条件、配对/安装码流程与验收命令见专项手册 [Persona 服务部署（Hub / Node / Manager）](./Persona.md)。
+
 ---
 
 ## 5. 四维验收、脱敏交接与日常升级
@@ -305,7 +311,7 @@ sudo systemctl enable --now docker
 2. **维度 2 · Shell 与服务持久化**：
    - `zsh -n ~/.zshenv && zsh -n ~/.zshrc && zsh -n ~/.p10k.zsh`
    - 非交互 `zsh -c 'command -v node && command -v python3 && command -v uv && command -v gh && command -v codex && command -v claude'` 与交互登录 `zsh -lic 'print -r -- "$ZSH_THEME"; whence -w p10k'`
-   - Linux 查 `loginctl show-user "$USER" -p Linger`；启用了 Mihomo / Magpie 时查对应服务状态。
+   - Linux 查 `loginctl show-user "$USER" -p Linger`；启用了 Persona 服务（按角色查 `personad hub doctor` / `persona-link status` / `personad node doctor` / `personad manager status`）或 Mihomo / Magpie 时查对应服务状态。
 3. **维度 3 · 账号授权**：核实 `git config --global user.name/email`、SSH 连通（`ssh -T git@github.com` / `git ls-remote`）、`gh auth status`（对应 `envctl.py status` 的 `gh授权` 状态）、Magpie 绑定与 macOS Xcodes Apple ID（未登录即记 `待人工操作`，不伪装通过）。
 4. **维度 4 · 真实请求**：启用 `gh` 登录时跑 `gh api user -q .login`；启用 Docker 时跑 `docker run --rm hello-world`；双 AI CLI 按 [AI-CLI.md 第 4 节](./AI-CLI.md#_4-真实请求冒烟验收) 执行最小真实对话冒烟。
 
@@ -324,7 +330,7 @@ sudo systemctl enable --now docker
 
 ### 2. Shell 与服务持久化
 - [状态] 交互/非交互 PATH、Powerlevel10k 与字体
-- [状态] Linux linger + environment.d + tmux / macOS Keychain + launchd / 代理状态
+- [状态] Linux linger + environment.d + tmux / macOS Keychain + launchd / Persona 服务角色与状态 / 代理状态
 
 ### 3. 账号授权
 - [状态] Git 身份与 SSH / gh auth status / Codex·Claude·Magpie 模型绑定 / Xcodes Apple ID

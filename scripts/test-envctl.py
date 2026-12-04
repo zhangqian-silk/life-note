@@ -25,7 +25,7 @@ class EnvctlTests(unittest.TestCase):
         self.assertEqual(data["schema_version"], 2)
         ids = [t["id"] for t in data["tools"]]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate tool IDs in tools.json")
-        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "gh", "codex", "claude", "iterm2", "code", "duti", "xcodes"):
+        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "gh", "codex", "claude", "persona", "iterm2", "code", "duti", "xcodes"):
             self.assertIn(required, ids)
         for tool in data["tools"]:
             for steps in (tool.get("install") or {}).values():
@@ -181,6 +181,12 @@ class EnvctlTests(unittest.TestCase):
         self.assertIn("launch/config/iterm2-profile.json", mac_steps[2])
         self.assertNotIn("{repo_root}", mac_steps[2])
 
+        # Persona service is role-confirmed manual_only on all platforms
+        for os_key, pkg in (("macos", "brew"), ("linux", "apt"), ("windows", "winget")):
+            p_steps, p_manual = envctl.pick_install_steps(by_id["persona"], {"os": os_key, "pkg_manager": pkg})
+            self.assertTrue(p_manual)
+            self.assertEqual(p_steps, [])
+
         # Linux Docker Engine is explicitly manual_only instead of echoing a placeholder
         lin_steps, lin_manual = envctl.pick_install_steps(by_id["docker"], {"os": "linux", "pkg_manager": "apt"})
         self.assertTrue(lin_manual)
@@ -308,6 +314,20 @@ class EnvctlTests(unittest.TestCase):
         with mock.patch.object(envctl.shutil, "which", return_value=None):
             env = envctl.inspect_environment(host, check_net=False)
             self.assertFalse(env["persistence"]["gh_authenticated"])
+
+    def test_persona_roles_detection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = pathlib.Path(tmp)
+            (fake_home / ".persona" / "managers" / "assistant").mkdir(parents=True)
+            (fake_home / ".persona" / "hub.json").write_text("{}\n", encoding="utf-8")
+            (fake_home / ".persona" / "link.json").write_text("{}\n", encoding="utf-8")
+            (fake_home / ".persona" / "managers" / "assistant" / "manager.json").write_text("{}\n", encoding="utf-8")
+
+            with mock.patch.object(envctl.Path, "home", return_value=fake_home), mock.patch.object(
+                envctl.shutil, "which", return_value=None
+            ):
+                env = envctl.inspect_environment({"os": "linux", "pkg_manager": "apt"}, check_net=False)
+                self.assertEqual(env["persistence"]["persona_roles"], ["hub", "node", "manager"])
 
     def test_upgrade_blocks_on_conflict(self):
         fake_snap = {

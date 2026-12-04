@@ -55,6 +55,7 @@ CATEGORY_LABELS = {
     "editor": "桌面编辑器",
     "apple": "Apple / Xcode",
     "ai": "AI CLI",
+    "persona": "Persona 服务",
     "container": "容器",
     "gateway": "模型网关",
     "proxy": "代理",
@@ -261,6 +262,8 @@ def classify_channel(
         return "app-bundle"
     if "/opt/homebrew/" in combined_posix or "/usr/local/Cellar/" in rb_posix or "/usr/local/opt/" in combined_posix:
         return "homebrew-formula"
+    if has_sub(".persona/bin"):
+        return "official-native"
     if has_sub(".local/share/claude/versions", rb_posix):
         return "official-native"
     if has_sub(".codex/packages/standalone", rb_posix):
@@ -411,7 +414,9 @@ def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[s
             real_binary = os.path.realpath(app_path) if installed else None
         else:
             binary_name = (tool.get("binary_by_os") or {}).get(host["os"], tool["binary"])
-            all_paths = find_all_executables(binary_name, path_entries, os_key=host["os"])
+            extra_dirs = tool.get("extra_dirs") or []
+            tool_paths = search_path_entries(extra_dirs) if extra_dirs else path_entries
+            all_paths = find_all_executables(binary_name, tool_paths, os_key=host["os"])
             installed = len(all_paths) > 0
             entrypoint = all_paths[0] if installed else None
             real_binary = os.path.realpath(entrypoint) if entrypoint else None
@@ -531,6 +536,18 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
     checks["noninteractive_zsh_path"] = noninteractive_found
 
     # 4. Persistence checks
+    persona_home = home / ".persona"
+    persona_roles: list[str] = []
+    if (persona_home / "hub.json").is_file():
+        persona_roles.append("hub")
+    if (persona_home / "link.json").is_file():
+        persona_roles.append("node")
+    managers_dir = persona_home / "managers"
+    if managers_dir.is_dir() and any(
+        (child / "manager.json").is_file() for child in managers_dir.iterdir() if child.is_dir()
+    ):
+        persona_roles.append("manager")
+
     persistence: dict[str, Any] = {
         "git_identity_set": False,
         "git_lfs_initialized": False,
@@ -538,6 +555,7 @@ def inspect_environment(host: dict[str, Any], check_net: bool = False) -> dict[s
         "shell_editor": os.environ.get("EDITOR", ""),
         "ssh_ed25519_exists": (home / ".ssh" / "id_ed25519").exists(),
         "gh_authenticated": False,
+        "persona_roles": persona_roles,
         "tmux_conf_exists": (home / ".tmux.conf").is_file(),
         "proxy_env_exists": (home / ".config" / "silk-hub" / "proxy.env").is_file(),
     }
@@ -695,6 +713,7 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
         )
     pers = env["persistence"]
     editor_desc = pers.get("git_core_editor") or pers.get("shell_editor") or "未设"
+    persona_desc = ",".join(pers.get("persona_roles") or []) or "未配置"
     if host["os"] == "linux":
         print(
             f"- 持久化: Linger={pers.get('linux_linger', 'unknown')} / "
@@ -702,6 +721,7 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
             f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
             f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
             f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'} / "
+            f"Persona角色={persona_desc} / "
             f"tmux.conf={'有' if pers['tmux_conf_exists'] else '无'}"
         )
     elif host["os"] == "windows":
@@ -710,7 +730,8 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
             f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
             f"默认编辑器={editor_desc} / "
             f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
-            f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'}"
+            f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'} / "
+            f"Persona角色={persona_desc}"
         )
     else:
         iterm_extra = (
@@ -723,7 +744,8 @@ def print_terminal_status(snapshot: dict[str, Any]) -> None:
             f"GitLFS钩子={'已启用' if pers.get('git_lfs_initialized') else '未启用'} / "
             f"默认编辑器={editor_desc}{iterm_extra} / "
             f"SSH密钥={'有' if pers['ssh_ed25519_exists'] else '无'} / "
-            f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'}"
+            f"gh授权={'已登录' if pers.get('gh_authenticated') else '未登录'} / "
+            f"Persona角色={persona_desc}"
         )
     if "network_probe" in env:
         np = env["network_probe"]
@@ -776,6 +798,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
     meta_items.extend(
         [
             ("Git / LFS / SSH / gh", f"Git {'✓' if pers['git_identity_set'] else '✗'} · LFS钩子 {'✓' if pers.get('git_lfs_initialized') else '✗'} · ed25519 {'✓' if pers['ssh_ed25519_exists'] else '✗'} · gh {'✓' if pers.get('gh_authenticated') else '✗'}"),
+            ("Persona 服务角色", ",".join(pers.get("persona_roles") or []) or "未配置"),
             ("默认文本编辑器", pers.get("git_core_editor") or pers.get("shell_editor") or "未设置"),
         ]
     )

@@ -57,6 +57,7 @@ export default defineConfig({
           items: [
             { text: '新机冷启动（人工直接复制）', link: '/launch/Bootstrap' },
             { text: '持久化环境配置（三端统一）', link: '/launch/Environment' },
+            { text: 'Persona 服务部署（Hub / Node / Manager）', link: '/launch/Persona' },
             { text: 'AI CLI 与 Magpie 网关', link: '/launch/AI-CLI' },
             { text: 'Agent Skills 与工程规范', link: '/launch/Skills' },
             { text: 'Zsh 与终端外观', link: '/launch/Zsh' },

@@ -14,7 +14,7 @@
 ## 内容导航
 
 - `travel/`：城市景点、餐厅、路线和旅行贴士。
-- `launch/`：跨平台开发环境配置体系，包含 [新机冷启动](launch/Bootstrap.md)、[持久化环境配置（三端统一）](launch/Environment.md)（由零依赖跨平台脚本 `launch/tools/envctl.py` 与声明式清单 `launch/config/tools.json` 统一驱动 macOS / Linux / Windows 工具与 Skills 观测/同步），以及 [AI CLI 与 Magpie 网关](launch/AI-CLI.md)、[Agent Skills 与工程规范](launch/Skills.md)、[Zsh 与终端外观](launch/Zsh.md)、[按需代理](launch/Proxy.md) 专项分册。
+- `launch/`：跨平台开发环境配置体系，包含 [新机冷启动](launch/Bootstrap.md)、[持久化环境配置（三端统一）](launch/Environment.md)（由零依赖跨平台脚本 `launch/tools/envctl.py` 与声明式清单 `launch/config/tools.json` 统一驱动 macOS / Linux / Windows 工具与 Skills 观测/同步），以及 [Persona 服务部署](launch/Persona.md)、[AI CLI 与 Magpie 网关](launch/AI-CLI.md)、[Agent Skills 与工程规范](launch/Skills.md)、[Zsh 与终端外观](launch/Zsh.md)、[按需代理](launch/Proxy.md) 专项分册。
 - `launch/windows/`：[Windows 专区](launch/windows/index.md)，集中保存 Windows 基础环境与 PotPlayer 等软件配置。
 - `daily/`：营养与日常生活笔记。
 - `games/`：游戏娱乐笔记，包含日麻牌效三篇体系指南（`games/mahjong/`）以及 Steam 市场工具（`games/steam.md`）。

@@ -440,6 +440,19 @@
       }
     },
     {
+      "id": "persona",
+      "name": "Persona 服务 (Hub / Node / Manager)",
+      "category": "persona",
+      "binary": "personad",
+      "extra_dirs": ["~/.persona/bin"],
+      "version_cmd": ["personad", "version"],
+      "optional": true,
+      "manual_only": ["macos", "linux", "windows"],
+      "install": {},
+      "upgrade": {},
+      "manual_hint": "Confirm role with user first (hub / node / manager / skip), then follow launch/Persona.md to install background service only (Web access, no desktop app)"
+    },
+    {
       "id": "docker",
       "name": "Docker",
       "category": "container",
