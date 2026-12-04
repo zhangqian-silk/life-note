@@ -42,6 +42,11 @@ brew "xcodes"
 brew "aria2"
 cask "xcodes-app"
 
+# Everyday desktop apps (macOS workstation defaults; all support in-app auto-updates)
+cask "qq"
+cask "wechat"
+cask "steam"
+
 # Terminal font for Powerlevel10k
 cask "font-meslo-lg-nerd-font"
 

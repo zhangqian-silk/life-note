@@ -54,6 +54,7 @@ CATEGORY_LABELS = {
     "terminal": "桌面终端",
     "editor": "桌面编辑器",
     "apple": "Apple / Xcode",
+    "desktop_app": "桌面常用应用",
     "ai": "AI CLI",
     "persona": "Persona 服务",
     "container": "容器",
@@ -395,6 +396,34 @@ def inspect_app_bundle(
     return True, version_raw, channel
 
 
+def inspect_windows_paths(
+    patterns: list[str],
+    host_pkg_mgr: str,
+    env: dict[str, str] | None = None,
+) -> tuple[bool, str | None, str]:
+    env_map = env if env is not None else dict(os.environ)
+
+    def expand_win_env(raw: str) -> str:
+        def repl(match: re.Match[str]) -> str:
+            key = match.group(1)
+            for k, v in env_map.items():
+                if k.lower() == key.lower():
+                    return v
+            return match.group(0)
+
+        return re.sub(r"%([^%]+)%", repl, raw)
+
+    for raw in patterns:
+        expanded = expand_win_env(raw)
+        if "%" in expanded:
+            continue
+        candidate = Path(expanded.replace("\\", os.sep))
+        if candidate.is_file():
+            channel = "winget" if host_pkg_mgr == "winget" else "windows-installer"
+            return True, str(candidate), channel
+    return False, None, "missing"
+
+
 def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[str, Any]]:
     home = str(Path.home())
     real_home = os.path.realpath(home)
@@ -406,12 +435,22 @@ def inspect_tools(manifest: dict[str, Any], host: dict[str, Any]) -> list[dict[s
         if platforms and host["os"] not in platforms:
             continue
 
-        if tool.get("app_path") and not tool.get("binary"):
-            app_path = tool["app_path"]
-            installed, version_raw, channel = inspect_app_bundle(app_path, tool.get("cask_token"))
-            all_paths = [app_path] if installed else []
-            entrypoint = app_path if installed else None
-            real_binary = os.path.realpath(app_path) if installed else None
+        if not tool.get("binary") and (tool.get("app_path") or tool.get("windows_paths")):
+            if host["os"] == "windows" and tool.get("windows_paths"):
+                installed, matched_path, channel = inspect_windows_paths(tool["windows_paths"], host["pkg_manager"])
+                version_raw = None
+                all_paths = [matched_path] if installed and matched_path else []
+                entrypoint = matched_path if installed else None
+                real_binary = matched_path if installed else None
+            elif tool.get("app_path"):
+                app_path = tool["app_path"]
+                installed, version_raw, channel = inspect_app_bundle(app_path, tool.get("cask_token"))
+                all_paths = [app_path] if installed else []
+                entrypoint = app_path if installed else None
+                real_binary = os.path.realpath(app_path) if installed else None
+            else:
+                installed, version_raw, channel = False, None, "missing"
+                all_paths, entrypoint, real_binary = [], None, None
         else:
             binary_name = (tool.get("binary_by_os") or {}).get(host["os"], tool["binary"])
             extra_dirs = tool.get("extra_dirs") or []

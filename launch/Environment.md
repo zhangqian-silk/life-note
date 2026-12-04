@@ -6,7 +6,7 @@
 
 开跑前先明确三件事：
 
-1. **这台机器装什么**：优先采用**各平台包管理器 + 上游官方安装渠道**（macOS 用 Homebrew + `Brewfile`；Linux 用 `apt`/`dnf` + 官方源/独立安装器；Windows 用 `winget` + 官方安装器）。运行时基线固定为 **Node 24 LTS**、**Python 3.12**，**Go 按需启用**；全链路必装并初始化 **Git LFS**；桌面客户端（macOS / Windows）补齐 **VS Code（默认文本编辑器）**，macOS 额外补齐 **iTerm2（附深色 Dynamic Profile）** 与 **Xcodes**。
+1. **这台机器装什么**：优先采用**各平台包管理器 + 上游官方安装渠道**（macOS 用 Homebrew + `Brewfile`；Linux 用 `apt`/`dnf` + 官方源/独立安装器；Windows 用 `winget` + 官方安装器）。运行时基线固定为 **Node 24 LTS**、**Python 3.12**，**Go 按需启用**；全链路必装并初始化 **Git LFS** 与 **GitHub CLI（`gh`）**；桌面客户端（macOS / Windows）补齐 **VS Code（默认文本编辑器）** 与 **QQ / 微信 / Steam**，macOS 额外补齐 **iTerm2（附深色 Dynamic Profile）** 与 **Xcodes**。
 2. **每个工具以后由谁更新**：遵循**单来源原则**——每台机器对同一工具只保留一个安装来源，日常统一运行 `envctl.py upgrade` 按实际探测渠道升级，杜绝多来源混装。
 3. **哪些步骤需要本人操作**：遇到 `sudo` 密码、macOS 弹窗（Xcode CLT / Docker Desktop / `⌘Q` 重启 iTerm2）、Apple ID 登录（Xcodes 下载 Xcode）、浏览器 OAuth 登录（`gh`）、Windows 系统默认应用绑定、SSH 密钥口令或模型 API Key 输入时暂停交由人工处理，其余步骤可幂等推进。
 
@@ -18,9 +18,9 @@
 
 ### 1.1 平台默认安装路线
 
-- **macOS 工作站**：使用 **Homebrew**（配套 `launch/config/Brewfile` 与 `launch/tools/envctl.py`）管理底座与 `git-lfs`、`node@24`（keg-only）、`python@3.12`、`pnpm`、`uv`、通用 CLI、`MesloLGS` Nerd Font、**iTerm2**（自动导入 `launch/config/iterm2-profile.json` 防止首开白底与方框乱码）、**VS Code** + `duti`（默认文本编辑器）、**Xcodes**（CLI `xcodes` + `aria2` + GUI `xcodes-app`）、`codex` cask 及按需 GUI；**Claude Code** 与 **Magpie** 走官方原生安装器。
+- **macOS 工作站**：使用 **Homebrew**（配套 `launch/config/Brewfile` 与 `launch/tools/envctl.py`）管理底座与 `git-lfs`、`node@24`（keg-only）、`python@3.12`、`pnpm`、`uv`、通用 CLI、`MesloLGS` Nerd Font、**iTerm2**（自动导入 `launch/config/iterm2-profile.json` 防止首开白底与方框乱码）、**VS Code** + `duti`（默认文本编辑器）、**Xcodes**（CLI `xcodes` + `aria2` + GUI `xcodes-app`）、**QQ / 微信 / Steam**、`codex` cask 及按需 GUI；**Claude Code** 与 **Magpie** 走官方原生安装器。
 - **Linux 服务器**：使用 `apt-get` / `dnf` 安装底座、`git-lfs`、`ripgrep`、`jq` 与编译链；Node 24 LTS、GitHub CLI（`gh`）与按需 Docker Engine 走官方系统仓库；`pnpm`、`uv`、`fzf`、`zoxide`、`codex`、`claude` 与按需 `magpie --tui` 走上游官方安装器；Python 3.12 复用 Ubuntu 24.04 自带版本或其他发行版用 `uv python install 3.12` 补齐。
-- **Windows 客户端**：通过 `envctl.py` 自动调用 `winget` 与官方 PowerShell 安装器拉齐 Git / Git LFS、VS Code、Node LTS、Python 3.12、`pnpm`、`uv`、通用 CLI 与 AI CLI；Windows 系统默认应用、JDK / Make / Neo4j 与 PotPlayer 图形步骤见 [Windows 专区](./windows/index.md)。
+- **Windows 客户端**：通过 `envctl.py` 自动调用 `winget` 与官方 PowerShell 安装器拉齐 Git / Git LFS、VS Code、QQ / 微信 / Steam、Node LTS、Python 3.12、`pnpm`、`uv`、通用 CLI 与 AI CLI；Windows 系统默认应用、JDK / Make / Neo4j 与 PotPlayer 图形步骤见 [Windows 专区](./windows/index.md)。
 
 ### 1.2 已有安装如何复用，何时需要迁移？
 
@@ -53,6 +53,7 @@
 |**桌面终端**|iTerm2|`brew install --cask iterm2` + 导入 `iterm2-profile.json`|不适用|不适用|macOS 必装|应用内自更新 / `brew upgrade --cask`|`/Applications/iTerm.app` + `Default Bookmark Guid`|
 |**桌面编辑器**|Visual Studio Code（默认文本编辑器）|`visual-studio-code` + `duti` + `core.editor`|无界面服务器跳过|`Microsoft.VisualStudioCode` + 系统默认应用|客户端必装|应用内自更新 / `brew` / `winget`|`code --version` + `core.editor` + `duti -x txt`|
 |**Apple / Xcode**|Xcodes（开源 Xcode 版本管理器）|`brew install xcodes aria2` + `cask xcodes-app`|不适用|不适用|macOS 必装|Homebrew + Xcodes.app 自更新|`xcodes version && xcodes installed`|
+|**桌面常用应用**|QQ、微信、Steam|Homebrew Cask（`qq` / `wechat` / `steam`）|无界面服务器跳过|`Tencent.QQ.NT` / `Tencent.WeChat.Universal` / `Valve.Steam`|客户端必装|应用内自更新 / `brew` / `winget`|`/Applications/*.app` 或桌面启动扫码登录|
 |**AI CLI**|Codex CLI & Claude Code|Codex 走 Cask / Claude 走官方原生|双原生独立安装器|Codex `npm -g` / Claude `install.ps1`|必装（单来源）|详见 [AI-CLI.md 第 1 节](./AI-CLI.md#_1-三层归属模型-命令入口、实际二进制与版本管理者)|唯一入口 + 真实对话冒烟|
 |**Persona 服务**|Persona（`hub` / `node` / `manager`，仅装服务）|官方 `install.sh`（`launchd` 服务，不装客户端 App）|官方 `install.sh`（`systemd` 服务）|GitHub Release PowerShell（仅作 `node` 计划任务）|**按角色确认**|官方 Release / Hub 推送|[Persona.md 第 5 节](./Persona.md#_5-验收、日常升级与凭据安全)|
 |**容器 / 网关 / 代理**|Docker / Magpie / Clash·Mihomo|Docker Desktop / Magpie 原生 / Clash Verge|Docker Engine（手动）/ Magpie `--tui` / Mihomo|Docker Desktop|**可选**|各自官方渠道|按启用项在专项手册验收|
@@ -260,6 +261,7 @@ ssh -T git@github.com || true
 - **macOS iTerm2 与 Xcodes 人工提示**：
   - 若运行 `envctl.py install` 时 iTerm2 正在运行，请按 **`⌘Q` 完全退出后重开**，使已导入的「海上生明月」Dynamic Profile（`MesloLGSNerdFontMono-Regular` + 深色主题）生效。
   - 使用 `xcodes install <版本>` 或 `/Applications/Xcodes.app` 下载 Xcode 时需人工登录 Apple ID，初始化阶段装好管理器即可。
+- **桌面常用应用登录断点（macOS / Windows）**：QQ、微信与 Steam 安装完成后均支持应用内自更新；首次启动需要人工完成扫码登录或 Steam Guard 验证，初始化阶段安装到位即完成自动化部分。
 - **Windows 客户端人工收尾**：按 [Windows 基础环境](./windows/Basic/Windows.md) 在系统 **设置 › 应用 › 默认应用** 将常见文本/代码后缀关联到 Visual Studio Code，并按需配置 PowerShell `$PROFILE` 的 `$env:EDITOR`、JDK / Make / Neo4j。
 
 ### 4.4 AI CLI 收口、Agent Skills 同步与按需 Magpie 网关
@@ -326,7 +328,7 @@ sudo systemctl enable --now docker
 
 ### 1. 命令来源与版本
 - [通过 / 按选项跳过 / 待人工操作 / 失败] envctl.py status 汇总、Git LFS 钩子与单来源核验
-- [状态] 客户端项（macOS / Windows）：VS Code 默认文本编辑器；macOS 另核验 iTerm2 深色 Profile（若运行中已提示 ⌘Q 重启）与 Xcodes
+- [状态] 客户端项（macOS / Windows）：VS Code 默认文本编辑器与 QQ / 微信 / Steam；macOS 另核验 iTerm2 深色 Profile（若运行中已提示 ⌘Q 重启）与 Xcodes
 
 ### 2. Shell 与服务持久化
 - [状态] 交互/非交互 PATH、Powerlevel10k 与字体

@@ -400,6 +400,74 @@
       "manual_hint": "Downloading Xcode versions via xcodes requires interactive Apple ID authentication"
     },
     {
+      "id": "qq",
+      "name": "QQ",
+      "category": "desktop_app",
+      "app_path": "/Applications/QQ.app",
+      "cask_token": "qq",
+      "windows_paths": [
+        "%PROGRAMFILES%\\Tencent\\QQNT\\QQ.exe",
+        "%PROGRAMFILES(X86)%\\Tencent\\QQNT\\QQ.exe",
+        "%LOCALAPPDATA%\\Programs\\Tencent\\QQNT\\QQ.exe"
+      ],
+      "optional": false,
+      "platforms": ["macos", "windows"],
+      "install": {
+        "macos": ["brew install --cask qq"],
+        "windows": ["winget install -e --id Tencent.QQ.NT"]
+      },
+      "upgrade": {
+        "homebrew-cask": ["brew upgrade --cask qq"],
+        "winget": ["winget upgrade -e --id Tencent.QQ.NT"]
+      },
+      "manual_hint": "QQ also updates in-app; first launch requires interactive QR or account sign-in"
+    },
+    {
+      "id": "wechat",
+      "name": "微信 (WeChat)",
+      "category": "desktop_app",
+      "app_path": "/Applications/WeChat.app",
+      "cask_token": "wechat",
+      "windows_paths": [
+        "%PROGRAMFILES%\\Tencent\\Weixin\\Weixin.exe",
+        "%PROGRAMFILES(X86)%\\Tencent\\WeChat\\WeChat.exe",
+        "%PROGRAMFILES%\\Tencent\\WeChat\\WeChat.exe"
+      ],
+      "optional": false,
+      "platforms": ["macos", "windows"],
+      "install": {
+        "macos": ["brew install --cask wechat"],
+        "windows": ["winget install -e --id Tencent.WeChat.Universal"]
+      },
+      "upgrade": {
+        "homebrew-cask": ["brew upgrade --cask wechat"],
+        "winget": ["winget upgrade -e --id Tencent.WeChat.Universal"]
+      },
+      "manual_hint": "WeChat also updates in-app; first launch requires mobile QR scan sign-in"
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "category": "desktop_app",
+      "app_path": "/Applications/Steam.app",
+      "cask_token": "steam",
+      "windows_paths": [
+        "%PROGRAMFILES(X86)%\\Steam\\steam.exe",
+        "%PROGRAMFILES%\\Steam\\steam.exe"
+      ],
+      "optional": false,
+      "platforms": ["macos", "windows"],
+      "install": {
+        "macos": ["brew install --cask steam"],
+        "windows": ["winget install -e --id Valve.Steam"]
+      },
+      "upgrade": {
+        "homebrew-cask": ["brew upgrade --cask steam"],
+        "winget": ["winget upgrade -e --id Valve.Steam"]
+      },
+      "manual_hint": "Steam self-updates on launch; first launch requires account login and Steam Guard verification"
+    },
+    {
       "id": "codex",
       "name": "Codex CLI",
       "category": "ai",

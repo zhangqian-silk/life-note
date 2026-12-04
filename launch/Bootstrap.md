@@ -9,7 +9,7 @@
 > **给 Persona 助手看**：当用户把本仓库（`zhangqian-silk/silk-hub`）发给你并说“帮我初始化一台新 Mac / 新服务器”时，请主动按下面 3 步主导整个流程，**不要让用户自己翻文档拼命令**：
 
 1. **先帮用户明确三件事（开跑前对齐）**：
-   - **装什么与选哪条路线**：确认新机系统（macOS 工作站 / Linux 服务器）、设备显示名，以及独立可选开关（Git/SSH、`gh` 登录与公钥上传、**Persona 角色 `[hub/node/manager/跳过]`**、Docker、Go、Magpie）。Persona 全平台（含 macOS）均**仅安装后台服务、通过 Web 访问，不安装桌面客户端应用**，详细分角色步骤见 [Persona 服务部署](./Persona.md)。默认直接走平台原生渠道（macOS 走 Homebrew + 官方安装器，默认含 **iTerm2**、**VS Code 设为默认文本编辑器**、**Git LFS**、**GitHub CLI `gh`** 与 **Xcodes**；Linux 走系统源 + 官方安装器，默认含 **Git LFS** 与 **GitHub CLI `gh`**），仅在用户明确提出需要项目级多版本管理时才启用附录中的 `mise`。
+   - **装什么与选哪条路线**：确认新机系统（macOS 工作站 / Linux 服务器）、设备显示名，以及独立可选开关（Git/SSH、`gh` 登录与公钥上传、**Persona 角色 `[hub/node/manager/跳过]`**、Docker、Go、Magpie）。Persona 全平台（含 macOS）均**仅安装后台服务、通过 Web 访问，不安装桌面客户端应用**，详细分角色步骤见 [Persona 服务部署](./Persona.md)。默认直接走平台原生渠道（macOS 走 Homebrew + 官方安装器，默认含 **iTerm2**、**VS Code 设为默认文本编辑器**、**Git LFS**、**GitHub CLI `gh`**、**Xcodes** 与 **QQ / 微信 / Steam**；Linux 走系统源 + 官方安装器，默认含 **Git LFS** 与 **GitHub CLI `gh`**），仅在用户明确提出需要项目级多版本管理时才启用附录中的 `mise`。
    - **以后由谁更新**：遵循单来源原则（详见 [Environment.md 第 2 节](./Environment.md#_2-全平台工具清单与更新责任)），冷启动若装了官方原生版 `claude` / `codex` 则后续直接复用。
    - **哪些步骤需要本人操作**：提前告知 `sudo`、系统弹窗、浏览器登录、SSH 口令或凭据输入节点。
 2. **直接给出当前 Hub 配对命令与极简引导步骤**：

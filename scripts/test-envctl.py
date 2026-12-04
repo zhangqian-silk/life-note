@@ -25,7 +25,7 @@ class EnvctlTests(unittest.TestCase):
         self.assertEqual(data["schema_version"], 2)
         ids = [t["id"] for t in data["tools"]]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate tool IDs in tools.json")
-        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "gh", "codex", "claude", "persona", "iterm2", "code", "duti", "xcodes"):
+        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "gh", "codex", "claude", "persona", "iterm2", "code", "duti", "xcodes", "qq", "wechat", "steam"):
             self.assertIn(required, ids)
         for tool in data["tools"]:
             for steps in (tool.get("install") or {}).values():
@@ -180,6 +180,25 @@ class EnvctlTests(unittest.TestCase):
         self.assertGreaterEqual(len(mac_steps), 4)
         self.assertIn("launch/config/iterm2-profile.json", mac_steps[2])
         self.assertNotIn("{repo_root}", mac_steps[2])
+
+        # Desktop apps (QQ / WeChat / Steam) map cleanly to macOS Cask and Windows winget
+        self.assertEqual(envctl.pick_install_steps(by_id["qq"], {"os": "macos", "pkg_manager": "brew"}), (["brew install --cask qq"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["qq"], {"os": "windows", "pkg_manager": "winget"}), (["winget install -e --id Tencent.QQ.NT"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["wechat"], {"os": "windows", "pkg_manager": "winget"}), (["winget install -e --id Tencent.WeChat.Universal"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["steam"], {"os": "windows", "pkg_manager": "winget"}), (["winget install -e --id Valve.Steam"], False))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            steam_exe = root / "Steam" / "steam.exe"
+            steam_exe.parent.mkdir(parents=True)
+            steam_exe.write_bytes(b"MZ")
+            ok, matched, chan = envctl.inspect_windows_paths(
+                ["%PROGRAMFILES(X86)%\\Steam\\steam.exe"],
+                "winget",
+                env={"PROGRAMFILES(X86)": str(root)},
+            )
+            self.assertTrue(ok)
+            self.assertEqual(matched, str(steam_exe))
+            self.assertEqual(chan, "winget")
 
         # Persona service is role-confirmed manual_only on all platforms
         for os_key, pkg in (("macos", "brew"), ("linux", "apt"), ("windows", "winget")):
