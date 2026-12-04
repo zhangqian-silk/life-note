@@ -49,6 +49,7 @@
 |**运行时**|Go 工具链|`brew install go`|官方 tarball（`/usr/local/go`，手动）|`GoLang.Go`|**可选**|Homebrew / tarball / `winget`|`go version`|
 |**通用 CLI**|`fzf`（`>= 0.48`）、`zoxide`|Homebrew|官方 `~/.fzf` 与 `zoxide` 脚本|`junegunn.fzf` / `ajeetdsouza.zoxide`|必装|Homebrew / 官方脚本 / `winget`|`fzf --version && zoxide --version`|
 |**通用 CLI**|`ripgrep`（`rg`）、`jq`、`gh`|Homebrew|`apt`/`dnf` + GitHub 官方源|`BurntSushi.ripgrep.MSVC` / `jqlang.jq` / `GitHub.cli`|必装（`gh` 授权可选）|Homebrew / `apt`/`dnf` / `winget`|`rg --version && jq --version && gh --version`|
+|**Google 生态 CLI**|`gcloud`（GCP）、`colab`（Colab）、`gwscli` / `rclone`（Google 云盘）|`gcloud-cli` Cask / `uv tool` / 官方 `install.sh` / `brew install rclone`|官方 SDK / `uv tool` / 官方 `install.sh` / `rclone` 脚本|`Google.CloudSDK` / `install.ps1` / `Rclone.Rclone`（`colab` 走 WSL 2）|**可选**|各自官方渠道 / `uv tool upgrade`|[第 4.7 节](#_4-7-google-生态-cli-gcp-colab-google-云盘-可选)|
 |**Zsh 与字体**|Oh My Zsh + P10k + 3 插件 + Meslo Nerd Font|官方脚本 + `font-meslo-lg-nerd-font`|官方脚本 + 桌面侧 `~/.local/share/fonts`|仅显示终端装字体|Linux/Mac 必装|`omz update` + `git pull` + Homebrew|[Zsh.md 第 11 节](./Zsh.md#_11-验证)|
 |**桌面终端**|iTerm2|`brew install --cask iterm2` + 导入 `iterm2-profile.json`|不适用|不适用|macOS 必装|应用内自更新 / `brew upgrade --cask`|`/Applications/iTerm.app` + `Default Bookmark Guid`|
 |**桌面编辑器**|Visual Studio Code（默认文本编辑器）|`visual-studio-code` + `duti` + `core.editor`|无界面服务器跳过|`Microsoft.VisualStudioCode` + 系统默认应用|客户端必装|应用内自更新 / `brew` / `winget`|`code --version` + `core.editor` + `duti -x txt`|
@@ -117,6 +118,7 @@ python3 launch/tools/envctl.py install
 
 # 3. 按需单独安装指定工具（支持逗号分隔）
 python3 launch/tools/envctl.py install --only codex,claude
+python3 launch/tools/envctl.py install --only gcloud,colab,gwscli,rclone
 python3 launch/tools/envctl.py install --only magpie
 ```
 
@@ -128,7 +130,7 @@ python3 launch/tools/envctl.py install --only magpie
 
 ### 3.4 自动化编排扩展契约（供 Agent / 封装脚本遵守）
 
-- **独立可选开关**：`Git/SSH`、`gh` 登录、**Persona 角色（`hub` / `node` / `manager` / 跳过）**、`Docker`、`Go`、`Magpie`、代理（按 `4/4` 探针自动判定）、`mise`（默认关闭）彼此解耦。
+- **独立可选开关**：`Git/SSH`、`gh` 登录、**Persona 角色（`hub` / `node` / `manager` / 跳过）**、**Google 生态 CLI（`gcloud` / `colab` / `gwscli` / `rclone`）**、`Docker`、`Go`、`Magpie`、代理（按 `4/4` 探针自动判定）、`mise`（默认关闭）彼此解耦。
 - **幂等与断点续跑**：所有自动写入的 Shell / SSH 片段使用 `# >>> silk-hub ... >>>` 成对边界标记；封装全自动脚本时在 `~/.config/silk-hub/state.json`（权限 `600`，严禁存凭据）记录步骤状态，遇人工交互节点暂停并支持续跑。
 
 ---
@@ -301,6 +303,48 @@ sudo systemctl enable --now docker
 - 开装前先与用户确认本机角色：**`hub` / `node` / `manager` / 跳过**；**全平台（含 macOS）均只安装后台常驻服务，不安装桌面客户端应用**，日常统一通过 Web 端访问。
 - Linux / macOS 统一通过官方 `install.sh`（或 `personad manager join --install`）安装，Windows 仅支持作为 `node` 计划任务接入；各角色前置条件、配对/安装码流程与验收命令见专项手册 [Persona 服务部署（Hub / Node / Manager）](./Persona.md)。
 
+### 4.7 Google 生态 CLI（GCP / Colab / Google 云盘，可选）
+
+按需通过 `envctl.py` 一次拉齐（也可仅选其中几项；Windows 暂不支持官方 `colab`，可在 WSL 2 内安装）：
+
+```bash
+python3 launch/tools/envctl.py install --only gcloud,colab,gwscli,rclone
+```
+
+1. **GCP（`gcloud`）**：
+   - 安装来源：macOS 走 `brew install --cask gcloud-cli`，Linux 走官方独立安装器（`~/.local/google-cloud-sdk` + `~/.local/bin/gcloud`），Windows 走 `winget install -e --id Google.CloudSDK`。
+   - 人工登录与项目绑定：
+
+```bash
+gcloud auth login
+gcloud auth application-default login
+gcloud config set project <PROJECT_ID>
+gcloud auth list && gcloud config list
+```
+
+2. **Google Colab（`colab`）**：
+   - 安装来源：macOS / Linux 统一通过本手册必装的 `uv` 安装官方 `google-colab-cli`（`uv tool install google-colab-cli`，升级 `uv tool upgrade google-colab-cli`）。
+   - 认证与验收：首次执行 `colab new` / `colab usage` 会走浏览器 OAuth2 登录；若希望复用 GCP ADC 认证（`--auth adc`），先授权 Colab Scope：
+
+```bash
+gcloud auth application-default login \
+  --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory
+colab version && colab usage
+```
+
+3. **Google 云盘（双工具互补，按场景选用）**：
+   - **`gwscli`（Google 官方 Workspace CLI，适合 Drive / Gmail / Calendar 检索、结构化 JSON 与 Agent 自动化）**：通过 `dl.google.com/workspace-cli` 官方脚本安装；`gwscli auth setup` 与 `gwscli auth login` 需在人工交互终端完成（无头脚本会阻塞）：
+
+```bash
+gwscli auth setup
+gwscli auth login
+gwscli drive files list --format table
+```
+
+   - **`rclone`（适合 Google Drive 大文件同步、批量传输与本地挂载）**：通过 Homebrew / 官方脚本 / `winget` 安装；运行 `rclone config` 新增 `drive` 远端（建议填入自建 Google Cloud OAuth Client ID，避开公共配额限流），随后用 `rclone lsd gdrive:` 验收。
+
+- **凭据隔离**：`~/.config/gcloud/`、`~/.gwscli/`、`~/.config/rclone/rclone.conf` 与 `~/.colab-cli-oauth-config.json` 均含 OAuth 令牌，仅保留在本机，**严禁**写入仓库或贴入交接报告。
+
 ---
 
 ## 5. 四维验收、脱敏交接与日常升级
@@ -314,7 +358,7 @@ sudo systemctl enable --now docker
    - `zsh -n ~/.zshenv && zsh -n ~/.zshrc && zsh -n ~/.p10k.zsh`
    - 非交互 `zsh -c 'command -v node && command -v python3 && command -v uv && command -v gh && command -v codex && command -v claude'` 与交互登录 `zsh -lic 'print -r -- "$ZSH_THEME"; whence -w p10k'`
    - Linux 查 `loginctl show-user "$USER" -p Linger`；启用了 Persona 服务（按角色查 `personad hub doctor` / `persona-link status` / `personad node doctor` / `personad manager status`）或 Mihomo / Magpie 时查对应服务状态。
-3. **维度 3 · 账号授权**：核实 `git config --global user.name/email`、SSH 连通（`ssh -T git@github.com` / `git ls-remote`）、`gh auth status`（对应 `envctl.py status` 的 `gh授权` 状态）、Magpie 绑定与 macOS Xcodes Apple ID（未登录即记 `待人工操作`，不伪装通过）。
+3. **维度 3 · 账号授权**：核实 `git config --global user.name/email`、SSH 连通（`ssh -T git@github.com` / `git ls-remote`）、`gh auth status`（对应 `envctl.py status` 的 `gh授权` 状态）、按需启用的 Google CLI（`gcloud auth list` / `colab usage` / `gwscli` / `rclone lsd`）、Magpie 绑定与 macOS Xcodes Apple ID（未登录即记 `待人工操作`，不伪装通过）。
 4. **维度 4 · 真实请求**：启用 `gh` 登录时跑 `gh api user -q .login`；启用 Docker 时跑 `docker run --rm hello-world`；双 AI CLI 按 [AI-CLI.md 第 4 节](./AI-CLI.md#_4-真实请求冒烟验收) 执行最小真实对话冒烟。
 
 ### 5.2 脱敏交接报告模板
@@ -335,7 +379,7 @@ sudo systemctl enable --now docker
 - [状态] Linux linger + environment.d + tmux / macOS Keychain + launchd / Persona 服务角色与状态 / 代理状态
 
 ### 3. 账号授权
-- [状态] Git 身份与 SSH / gh auth status / Codex·Claude·Magpie 模型绑定 / Xcodes Apple ID
+- [状态] Git 身份与 SSH / gh auth status / Google CLI（若启用） / Codex·Claude·Magpie 模型绑定 / Xcodes Apple ID
 
 ### 4. 真实请求
 - [状态] 网络层探针（X/4）｜gh api user（若启用）｜Docker hello-world｜Magpie 健康检查｜codex exec 与 claude -p 真实回复

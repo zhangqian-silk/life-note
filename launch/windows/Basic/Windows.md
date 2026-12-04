@@ -117,6 +117,7 @@ winget install -e --id Valve.Steam
 ```
 
 - **人工断点**：三款应用安装后首次启动需人工扫码登录（Steam 另需 Steam Guard 校验）。
+- **Google 生态 CLI（可选）**：如需使用 GCP（`gcloud`）或 Google 云盘（`gwscli` / `rclone`），直接执行 `python launch/tools/envctl.py install --only gcloud,gwscli,rclone` 按官方渠道安装（官方 `google-colab-cli` 暂不支持原生 Windows，可在 WSL 2 中使用，详见 [Environment.md 第 4.7 节](../../Environment.md#_4-7-google-生态-cli-gcp-colab-google-云盘-可选)）。
 
 ---
 

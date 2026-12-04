@@ -25,7 +25,7 @@ class EnvctlTests(unittest.TestCase):
         self.assertEqual(data["schema_version"], 2)
         ids = [t["id"] for t in data["tools"]]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate tool IDs in tools.json")
-        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "gh", "codex", "claude", "persona", "iterm2", "code", "duti", "xcodes", "qq", "wechat", "steam"):
+        for required in ("git", "git-lfs", "zsh", "node", "pnpm", "python3", "uv", "fzf", "zoxide", "gh", "gcloud", "colab", "gwscli", "rclone", "codex", "claude", "persona", "iterm2", "code", "duti", "xcodes", "qq", "wechat", "steam"):
             self.assertIn(required, ids)
         for tool in data["tools"]:
             for steps in (tool.get("install") or {}).values():
@@ -105,6 +105,26 @@ class EnvctlTests(unittest.TestCase):
             envctl.classify_channel("gh", "/usr/local/bin/gh", "/usr/bin/gh", "apt", home),
             "system-pkg-apt",
         )
+        self.assertEqual(
+            envctl.classify_channel(
+                "colab",
+                f"{home}/.local/bin/colab",
+                f"{home}/.local/share/uv/tools/google-colab-cli/bin/colab",
+                "apt",
+                home,
+            ),
+            "uv-tool",
+        )
+        self.assertEqual(
+            envctl.classify_channel(
+                "gcloud",
+                f"{home}/.local/bin/gcloud",
+                f"{home}/.local/google-cloud-sdk/bin/gcloud",
+                "apt",
+                home,
+            ),
+            "official-standalone",
+        )
 
     def test_semver_comparison(self):
         self.assertTrue(envctl.version_meets("v24.20.0", "22.0.0"))
@@ -180,6 +200,13 @@ class EnvctlTests(unittest.TestCase):
         self.assertGreaterEqual(len(mac_steps), 4)
         self.assertIn("launch/config/iterm2-profile.json", mac_steps[2])
         self.assertNotIn("{repo_root}", mac_steps[2])
+
+        # Google ecosystem CLIs (gcloud / colab / gwscli / rclone)
+        self.assertEqual(envctl.pick_install_steps(by_id["gcloud"], {"os": "macos", "pkg_manager": "brew"}), (["brew install --cask gcloud-cli"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["gcloud"], {"os": "windows", "pkg_manager": "winget"}), (["winget install -e --id Google.CloudSDK"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["colab"], {"os": "linux", "pkg_manager": "apt"}), (["uv tool install google-colab-cli"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["rclone"], {"os": "macos", "pkg_manager": "brew"}), (["brew install rclone"], False))
+        self.assertEqual(envctl.pick_install_steps(by_id["rclone"], {"os": "windows", "pkg_manager": "winget"}), (["winget install -e --id Rclone.Rclone"], False))
 
         # Desktop apps (QQ / WeChat / Steam) map cleanly to macOS Cask and Windows winget
         self.assertEqual(envctl.pick_install_steps(by_id["qq"], {"os": "macos", "pkg_manager": "brew"}), (["brew install --cask qq"], False))

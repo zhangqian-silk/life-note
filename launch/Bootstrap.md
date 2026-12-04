@@ -9,7 +9,7 @@
 > **给 Persona 助手看**：当用户把本仓库（`zhangqian-silk/silk-hub`）发给你并说“帮我初始化一台新 Mac / 新服务器”时，请主动按下面 3 步主导整个流程，**不要让用户自己翻文档拼命令**：
 
 1. **先帮用户明确三件事（开跑前对齐）**：
-   - **装什么与选哪条路线**：确认新机系统（macOS 工作站 / Linux 服务器）、设备显示名，以及独立可选开关（Git/SSH、`gh` 登录与公钥上传、**Persona 角色 `[hub/node/manager/跳过]`**、Docker、Go、Magpie）。Persona 全平台（含 macOS）均**仅安装后台服务、通过 Web 访问，不安装桌面客户端应用**，详细分角色步骤见 [Persona 服务部署](./Persona.md)。默认直接走平台原生渠道（macOS 走 Homebrew + 官方安装器，默认含 **iTerm2**、**VS Code 设为默认文本编辑器**、**Git LFS**、**GitHub CLI `gh`**、**Xcodes** 与 **QQ / 微信 / Steam**；Linux 走系统源 + 官方安装器，默认含 **Git LFS** 与 **GitHub CLI `gh`**），仅在用户明确提出需要项目级多版本管理时才启用附录中的 `mise`。
+   - **装什么与选哪条路线**：确认新机系统（macOS 工作站 / Linux 服务器）、设备显示名，以及独立可选开关（Git/SSH、`gh` 登录与公钥上传、**Persona 角色 `[hub/node/manager/跳过]`**、**Google CLI `[gcloud/colab/gwscli/rclone/跳过]`**、Docker、Go、Magpie）。Persona 全平台（含 macOS）均**仅安装后台服务、通过 Web 访问，不安装桌面客户端应用**，详细分角色步骤见 [Persona 服务部署](./Persona.md)。默认直接走平台原生渠道（macOS 走 Homebrew + 官方安装器，默认含 **iTerm2**、**VS Code 设为默认文本编辑器**、**Git LFS**、**GitHub CLI `gh`**、**Xcodes** 与 **QQ / 微信 / Steam**；Linux 走系统源 + 官方安装器，默认含 **Git LFS** 与 **GitHub CLI `gh`**），仅在用户明确提出需要项目级多版本管理时才启用附录中的 `mise`。
    - **以后由谁更新**：遵循单来源原则（详见 [Environment.md 第 2 节](./Environment.md#_2-全平台工具清单与更新责任)），冷启动若装了官方原生版 `claude` / `codex` 则后续直接复用。
    - **哪些步骤需要本人操作**：提前告知 `sudo`、系统弹窗、浏览器登录、SSH 口令或凭据输入节点。
 2. **直接给出当前 Hub 配对命令与极简引导步骤**：
@@ -271,7 +271,7 @@ Windows 仅支持作为 Node 后台计划任务接入，按 [Persona 服务部�
 远程操控这台设备完成持久化初始化：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
 - Git 身份：[姓名] <[邮箱]>（如不配 Git/SSH 请写「跳过」）
-- 可选组件：gh登录=[需要/跳过]，Persona=[已接入node/需加装hub或manager/跳过]，Docker=[需要/跳过]，Go=[需要/跳过]，Magpie=[新建/恢复备份/复用远端/跳过]
+- 可选组件：gh登录=[需要/跳过]，Persona=[已接入node/需加装hub或manager/跳过]，Google CLI=[需要/跳过]，Docker=[需要/跳过]，Go=[需要/跳过]，Magpie=[新建/恢复备份/复用远端/跳过]
 
 默认走平台原生渠道（macOS Homebrew / Linux 官方源）；先只读盘点与外网 4 站点探测（4/4 可达则跳过代理），列出安装计划（含复用现有与人工介入点）后再推进；
 最后按「命令来源与版本 / Shell 与服务持久化 / 账号授权 / 真实请求」四维输出脱敏交接报告。
@@ -289,7 +289,7 @@ Windows 仅支持作为 Node 后台计划任务接入，按 [Persona 服务部�
 我的本次配置参数：
 - 设备定位：[macOS 长期工作站 / Linux 长期开发服务器]
 - Git 身份：[姓名] <[邮箱]>（如不配 Git/SSH 请写「跳过」）
-- 可选组件：gh登录=[需要/跳过]，Persona=[hub/node/manager/跳过（仅装后台服务，Web访问，不装客户端App）]，Docker=[需要/跳过]，Go=[需要/跳过]，Magpie=[新建本机/恢复备份/复用远端/跳过]
+- 可选组件：gh登录=[需要/跳过]，Persona=[hub/node/manager/跳过（仅装后台服务，Web访问，不装客户端App）]，Google CLI=[需要/跳过]，Docker=[需要/跳过]，Go=[需要/跳过]，Magpie=[新建本机/恢复备份/复用远端/跳过]
 
 执行要求：
 1. 默认走平台原生安装渠道（仅当我明确需要多版本切换时再按附录 A 启用 mise）；先做只读盘点（含外网 4 站点探测与已有工具冲突检查）、给出安装计划与仓库外备份，再分阶段推进。

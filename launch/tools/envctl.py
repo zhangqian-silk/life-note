@@ -51,6 +51,7 @@ CATEGORY_LABELS = {
     "base": "底座工具",
     "runtime": "运行时",
     "cli": "通用 CLI",
+    "google": "Google 生态 CLI",
     "terminal": "桌面终端",
     "editor": "桌面编辑器",
     "apple": "Apple / Xcode",
@@ -263,6 +264,10 @@ def classify_channel(
         return "app-bundle"
     if "/opt/homebrew/" in combined_posix or "/usr/local/Cellar/" in rb_posix or "/usr/local/opt/" in combined_posix:
         return "homebrew-formula"
+    if has_sub(".local/share/uv/tools", rb_posix):
+        return "uv-tool"
+    if has_sub(".local/google-cloud-sdk"):
+        return "official-standalone"
     if has_sub(".persona/bin"):
         return "official-native"
     if has_sub(".local/share/claude/versions", rb_posix):
